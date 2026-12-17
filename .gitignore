@@ -1,0 +1,10 @@
+# Build output and what editors and tools leave behind.
+/bin/
+/dist/
+*.exe
+*.test
+*.out
+go.work
+go.work.sum
+.idea/
+.vscode/
