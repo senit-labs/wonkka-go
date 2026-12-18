@@ -15,6 +15,7 @@ type Resources struct {
 	Products      *ProductsResource
 	Discounts     *DiscountsResource
 	Customers     *CustomersResource
+	Records       *RecordsResource
 	Conversations *ConversationsResource
 	Surveys       *SurveysResource
 	Assistant     *AssistantResource
@@ -38,6 +39,7 @@ func newResources(c *Client) Resources {
 	r.Products = &ProductsResource{client: c}
 	r.Discounts = &DiscountsResource{client: c}
 	r.Customers = &CustomersResource{client: c}
+	r.Records = &RecordsResource{client: c}
 	r.Conversations = &ConversationsResource{client: c}
 	r.Surveys = &SurveysResource{client: c}
 	r.Assistant = &AssistantResource{client: c}
@@ -754,6 +756,144 @@ func (r *CustomersResource) UpdateNotes(ctx context.Context, id string, body *Cu
 	return &out, nil
 }
 
+// RecordsResource is the records of the API: client.Records.
+type RecordsResource struct{ client *Client }
+
+// RecordsListTypesParams is the query of Records.ListTypes. A nil field is left
+// out.
+type RecordsListTypesParams struct {
+	Limit      *int64
+	Cursor     *string
+	LocationID *string
+}
+
+func (p *RecordsListTypesParams) query() url.Values {
+	query := url.Values{}
+	if p == nil {
+		return query
+	}
+	setQuery(query, "limit", p.Limit)
+	setQuery(query, "cursor", p.Cursor)
+	setQuery(query, "location_id", p.LocationID)
+	return query
+}
+
+func (p *RecordsListTypesParams) setCursor(cursor *string) { p.Cursor = cursor }
+
+// ListTypes calls GET /record-types: list record types.
+func (r *RecordsResource) ListTypes(ctx context.Context, params *RecordsListTypesParams) (*RecordTypeList, error) {
+	var out RecordTypeList
+	if err := r.client.do(ctx, "GET", "/record-types", params.query(), nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// RecordsRetrieveCustomerStandingParams is the query of
+// Records.RetrieveCustomerStanding. A nil field is left out.
+type RecordsRetrieveCustomerStandingParams struct {
+	LocationID   *string
+	AttendeeName *string
+}
+
+func (p *RecordsRetrieveCustomerStandingParams) query() url.Values {
+	query := url.Values{}
+	if p == nil {
+		return query
+	}
+	setQuery(query, "location_id", p.LocationID)
+	setQuery(query, "attendee_name", p.AttendeeName)
+	return query
+}
+
+// RetrieveCustomerStanding calls GET /customers/{id}/record-standing: retrieve
+// how a customer stands with their records.
+func (r *RecordsResource) RetrieveCustomerStanding(ctx context.Context, id string, params *RecordsRetrieveCustomerStandingParams) (*CustomerRecordStanding, error) {
+	segment, err := pathID(id)
+	if err != nil {
+		return nil, err
+	}
+	var out CustomerRecordStanding
+	if err := r.client.do(ctx, "GET", "/customers/"+segment+"/record-standing", params.query(), nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// RecordsListCustomerParams is the query of Records.ListCustomer. A nil field
+// is left out.
+type RecordsListCustomerParams struct {
+	Limit        *int64
+	Cursor       *string
+	LocationID   *string
+	RecordTypeID *string
+}
+
+func (p *RecordsListCustomerParams) query() url.Values {
+	query := url.Values{}
+	if p == nil {
+		return query
+	}
+	setQuery(query, "limit", p.Limit)
+	setQuery(query, "cursor", p.Cursor)
+	setQuery(query, "location_id", p.LocationID)
+	setQuery(query, "record_type_id", p.RecordTypeID)
+	return query
+}
+
+func (p *RecordsListCustomerParams) setCursor(cursor *string) { p.Cursor = cursor }
+
+// ListCustomer calls GET /customers/{id}/records: list a customer's records.
+func (r *RecordsResource) ListCustomer(ctx context.Context, id string, params *RecordsListCustomerParams) (*CustomerRecordList, error) {
+	segment, err := pathID(id)
+	if err != nil {
+		return nil, err
+	}
+	var out CustomerRecordList
+	if err := r.client.do(ctx, "GET", "/customers/"+segment+"/records", params.query(), nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// RecordsCreateRequestParams is the query of Records.CreateRequest. A nil field
+// is left out.
+type RecordsCreateRequestParams struct {
+	LocationID *string
+}
+
+func (p *RecordsCreateRequestParams) query() url.Values {
+	query := url.Values{}
+	if p == nil {
+		return query
+	}
+	setQuery(query, "location_id", p.LocationID)
+	return query
+}
+
+// CreateRequest calls POST /record-requests: ask a customer for a record.
+func (r *RecordsResource) CreateRequest(ctx context.Context, body *RecordRequestCreate, params *RecordsCreateRequestParams) (*RecordRequest, error) {
+	var out RecordRequest
+	if err := r.client.do(ctx, "POST", "/record-requests", params.query(), body, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// CancelRequest calls POST /record-requests/{id}/cancel: cancel a record
+// request.
+func (r *RecordsResource) CancelRequest(ctx context.Context, id string, body *CancelRecordRequestBody) (*RecordRequest, error) {
+	segment, err := pathID(id)
+	if err != nil {
+		return nil, err
+	}
+	var out RecordRequest
+	if err := r.client.do(ctx, "POST", "/record-requests/"+segment+"/cancel", nil, body, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // ConversationsResource is the conversations of the API: client.Conversations.
 type ConversationsResource struct{ client *Client }
 
@@ -1398,6 +1538,33 @@ func (p *BookingsCreateGroupParams) query() url.Values {
 func (r *BookingsResource) CreateGroup(ctx context.Context, body *BookingGroupCreate, params *BookingsCreateGroupParams) (*BookingGroup, error) {
 	var out BookingGroup
 	if err := r.client.do(ctx, "POST", "/booking-groups", params.query(), body, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// PreviewRepeat calls POST /bookings/{id}/repeat/preview: preview repeating a
+// booking.
+func (r *BookingsResource) PreviewRepeat(ctx context.Context, id string, body *BookingRepeatPreviewCreate) (*BookingRepeatPreview, error) {
+	segment, err := pathID(id)
+	if err != nil {
+		return nil, err
+	}
+	var out BookingRepeatPreview
+	if err := r.client.do(ctx, "POST", "/bookings/"+segment+"/repeat/preview", nil, body, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// Repeat calls POST /bookings/{id}/repeat: repeat a booking.
+func (r *BookingsResource) Repeat(ctx context.Context, id string, body *BookingRepeatCreate) (*BookingRepeat, error) {
+	segment, err := pathID(id)
+	if err != nil {
+		return nil, err
+	}
+	var out BookingRepeat
+	if err := r.client.do(ctx, "POST", "/bookings/"+segment+"/repeat", nil, body, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil
@@ -3155,9 +3322,9 @@ type EventsListParams struct {
 	// work_order.updated, asset.created, asset.updated, service.created,
 	// service.updated, professional.created, professional.updated,
 	// block.created, block.deleted, customer.created, customer.updated,
-	// conversation.handoff_requested, conversation.resolved, message.received,
-	// survey.responded, payment.created, payment.paid, payment.failed,
-	// payment.expired, payment.canceled, payment.refunded,
+	// record.completed, conversation.handoff_requested, conversation.resolved,
+	// message.received, survey.responded, payment.created, payment.paid,
+	// payment.failed, payment.expired, payment.canceled, payment.refunded,
 	// payment.review_required, payment.disputed, invoice.issued,
 	// credit_note.issued.
 	Type *string
@@ -3204,12 +3371,14 @@ type AccessCheck struct {
 	// `access_not_included`: their plan does not cover visits.
 	// `membership_not_started`: it starts later. `expired_membership`: the paid
 	// period ended, even while the plan's days to pay still run.
-	// `benefit_exhausted`: no visits left. `inactive_subscription`: `past_due`,
-	// paused, cancelled, or held by a payment dispute. `customer_not_found`:
-	// nobody with that document or code. `ambiguous_document`: several
-	// customers share the document, so nobody is named. One of:
-	// membership_current, no_subscription, access_not_included,
-	// membership_not_started, expired_membership, benefit_exhausted,
+	// `benefit_exhausted`: no visits left. `record_required`: the business asks
+	// for a record (a medical clearance, for example) they have not given or
+	// that expired. `inactive_subscription`: `past_due`, paused, cancelled, or
+	// held by a payment dispute. `customer_not_found`: nobody with that
+	// document or code. `ambiguous_document`: several customers share the
+	// document, so nobody is named. One of: membership_current,
+	// no_subscription, access_not_included, membership_not_started,
+	// expired_membership, benefit_exhausted, record_required,
 	// inactive_subscription, customer_not_found, ambiguous_document.
 	ReasonCode string `json:"reason_code"`
 	// Who it is. Null when nobody was found.
@@ -3251,13 +3420,13 @@ type AccountApiKey struct {
 	Name string `json:"name"`
 	// One of: locations:read, products:read, products:write, customers:read,
 	// customers:write, customers.notes:read, customers.notes:write,
-	// conversations:read, conversations:write, messages:read, surveys:read,
-	// assistant.knowledge:read, assistant.knowledge:write, orders:read,
-	// orders:write, bookings:read, bookings:write, services:write,
-	// classes:read, classes:write, memberships:read, memberships:write,
-	// work_orders:read, work_orders:write, access:read, access:write,
-	// payments:read, payments:write, refunds:write, invoices:read, events:read,
-	// webhooks:read, webhooks:write.
+	// records:read, records:write, conversations:read, conversations:write,
+	// messages:read, surveys:read, assistant.knowledge:read,
+	// assistant.knowledge:write, orders:read, orders:write, bookings:read,
+	// bookings:write, services:write, classes:read, classes:write,
+	// memberships:read, memberships:write, work_orders:read, work_orders:write,
+	// access:read, access:write, payments:read, payments:write, refunds:write,
+	// invoices:read, events:read, webhooks:read, webhooks:write.
 	Scopes []string `json:"scopes"`
 	// The only location the key reaches, or null when it reaches all.
 	LocationID *string `json:"location_id"`
@@ -3274,7 +3443,7 @@ type Account struct {
 	// What the workspace has switched on in the locations the key reaches. An
 	// endpoint of a module that is off answers with its `*.not_enabled` error.
 	// One of: reservations, rentals, classes, memberships, access, commerce,
-	// counter, work_orders, payments, staff, resources, analytics,
+	// counter, work_orders, records, payments, staff, resources, analytics,
 	// advanced_catalog, satisfaction_surveys, automatic_printing,
 	// electronic_invoicing.
 	Modules []string      `json:"modules"`
@@ -3654,7 +3823,11 @@ type BookingCreate struct {
 	// Who books: the customer's `id`, or `ext:` followed by your `external_id`.
 	// Create the customer first with `PUT /customers/{id}`.
 	CustomerID string `json:"customer_id"`
-	ServiceID  string `json:"service_id"`
+	// Who comes, when it is not the customer who books, such as their son. The
+	// team sees the name on the booking, and the records the business asks for
+	// are that person's. The confirmation and the payment stay the customer's.
+	AttendeeName *string `json:"attendee_name,omitempty"`
+	ServiceID    string  `json:"service_id"`
 	// When it starts, in ISO 8601.
 	StartsAt string `json:"starts_at"`
 	// When it ends. Left out, the service's own duration decides.
@@ -3682,15 +3855,16 @@ type BookingCreate struct {
 	// bank_transfer.
 	PaymentMethod *string `json:"payment_method,omitempty"`
 	// For a system the team operates, such as the front desk's: `true` books as
-	// the team would in the panel. The minimum notice and the booking window,
-	// which bind only what customers book on their own, are not applied; the
-	// deposit asked of a customer who missed or moved bookings is not asked;
-	// and `payment_method` can be left out of a booking whose service has a
-	// `prepayment`: the customer pays at the place, and the booking waits as
-	// `pending_payment` until its payment, which `GET /payments` lists, is
-	// confirmed with `POST /payments/{id}/confirm`, as when the team picks
-	// paying at the place. The panel has no way to confirm such a booking
-	// unpaid, so neither does this. Left out, `false`.
+	// the team would in the panel. The minimum notice, the booking window and
+	// the records the business requires before booking, which bind only what
+	// customers book on their own, are not applied; the deposit asked of a
+	// customer who missed or moved bookings is not asked; and `payment_method`
+	// can be left out of a booking whose service has a `prepayment`: the
+	// customer pays at the place, and the booking waits as `pending_payment`
+	// until its payment, which `GET /payments` lists, is confirmed with `POST
+	// /payments/{id}/confirm`, as when the team picks paying at the place. The
+	// panel has no way to confirm such a booking unpaid, so neither does this.
+	// Left out, `false`.
 	OverrideRules *bool `json:"override_rules,omitempty"`
 }
 
@@ -3751,6 +3925,110 @@ type BookingPayment struct {
 	// Whether the customer gets the receipt on WhatsApp. Left out, the
 	// business's own rule decides.
 	NotifyCustomer *bool `json:"notify_customer,omitempty"`
+}
+
+type BookingRepeatDatesItem struct {
+	// A moment in UTC, in ISO 8601.
+	StartsAt string `json:"starts_at"`
+	// `booked` carries its `booking`; `unavailable` was not booked, and
+	// `detail` says why. One of: booked, unavailable.
+	Status  string   `json:"status"`
+	Booking *Booking `json:"booking"`
+	Detail  *string  `json:"detail"`
+}
+
+// BookingRepeat is a booking repeated on other dates, date by date.
+type BookingRepeat struct {
+	Object string `json:"object"`
+	// The booking repeated.
+	BookingID string `json:"booking_id"`
+	// Each date asked for, in order.
+	Dates []BookingRepeatDatesItem `json:"dates"`
+}
+
+type BookingRepeatCreate struct {
+	// For a series: how often it comes back after the booking, always at the
+	// same local time. `week` and `two_weeks` keep its weekday; `month` its day
+	// of the month, or the last one of a shorter month. Send it with `count`,
+	// or send `starts_at` instead. One of: week, two_weeks, month.
+	Every *string `json:"every,omitempty"`
+	// With `every`: how many bookings to add, the one that is repeated aside.
+	// Dates that already passed are skipped, so an old booking repeats from the
+	// next date on.
+	Count *int64 `json:"count,omitempty"`
+	// To book it again at times of your choice, in ISO 8601: one to duplicate
+	// the booking, several for dates with no fixed interval. Send it instead of
+	// `every` and `count`.
+	StartsAt *[]string `json:"starts_at,omitempty"`
+	// Who attends the copies. Left out, the same person.
+	ProfessionalID *string `json:"professional_id,omitempty"`
+	// The unit the copies take. Left out, the same one when the customer
+	// chooses the unit of that service, or the first free one when they do not.
+	ResourceID *string `json:"resource_id,omitempty"`
+	// For a system the team operates: `true` books as the team would in the
+	// panel, as in `POST /bookings`. The minimum notice, the booking window and
+	// the records the business requires are not applied. Left out, `false`.
+	OverrideRules *bool `json:"override_rules,omitempty"`
+	// What to do with a date that cannot be booked. Left out or `false`, none
+	// is booked and the error's `issues` say which dates and why; `true` books
+	// the others and marks that one `unavailable`.
+	SkipUnavailable *bool `json:"skip_unavailable,omitempty"`
+	// How the customer pays each copy ahead, as in `POST /bookings`: each one
+	// with something to pay ahead waits as `pending_payment` with a payment
+	// request of its own. One of: online, online_transfer, bank_transfer.
+	PaymentMethod *string `json:"payment_method,omitempty"`
+	// Your own id for the repetition. Each booking gets it as its
+	// `external_id`, followed by `:` and its local start
+	// (`SERIE-12:2026-12-08T12:00`), so sending the same dates again answers
+	// with the bookings already made.
+	ExternalID *string `json:"external_id,omitempty"`
+}
+
+type BookingRepeatPreviewDatesItem struct {
+	// A moment in UTC, in ISO 8601.
+	StartsAt string `json:"starts_at"`
+	// A moment in UTC, in ISO 8601.
+	EndsAt string `json:"ends_at"`
+	// Whether the booking can be repeated then.
+	Available bool `json:"available"`
+	// Why it cannot: the time is taken, outside the hours or beyond what
+	// customers may book. Null when it can.
+	Detail *string `json:"detail"`
+}
+
+// BookingRepeatPreview is the dates a booking can be repeated on. Nothing is
+// booked.
+type BookingRepeatPreview struct {
+	Object string `json:"object"`
+	// The booking repeated.
+	BookingID string `json:"booking_id"`
+	// Each date asked for, in order.
+	Dates []BookingRepeatPreviewDatesItem `json:"dates"`
+}
+
+type BookingRepeatPreviewCreate struct {
+	// For a series: how often it comes back after the booking, always at the
+	// same local time. `week` and `two_weeks` keep its weekday; `month` its day
+	// of the month, or the last one of a shorter month. Send it with `count`,
+	// or send `starts_at` instead. One of: week, two_weeks, month.
+	Every *string `json:"every,omitempty"`
+	// With `every`: how many bookings to add, the one that is repeated aside.
+	// Dates that already passed are skipped, so an old booking repeats from the
+	// next date on.
+	Count *int64 `json:"count,omitempty"`
+	// To book it again at times of your choice, in ISO 8601: one to duplicate
+	// the booking, several for dates with no fixed interval. Send it instead of
+	// `every` and `count`.
+	StartsAt *[]string `json:"starts_at,omitempty"`
+	// Who attends the copies. Left out, the same person.
+	ProfessionalID *string `json:"professional_id,omitempty"`
+	// The unit the copies take. Left out, the same one when the customer
+	// chooses the unit of that service, or the first free one when they do not.
+	ResourceID *string `json:"resource_id,omitempty"`
+	// For a system the team operates: `true` books as the team would in the
+	// panel, as in `POST /bookings`. The minimum notice, the booking window and
+	// the records the business requires are not applied. Left out, `false`.
+	OverrideRules *bool `json:"override_rules,omitempty"`
 }
 
 type BookingReschedule struct {
@@ -4415,6 +4693,113 @@ type CustomerNotesWrite struct {
 	Notes *string `json:"notes"`
 }
 
+// CustomerRecordCustomer is whose it is. Their name and phone are read from
+// `GET /customers/{id}`, with its own scope.
+type CustomerRecordCustomer struct {
+	ID         string  `json:"id"`
+	ExternalID *string `json:"external_id"`
+}
+
+// CustomerRecordType is the record type.
+type CustomerRecordType struct {
+	ID string `json:"id"`
+	// What the business calls it. Null when the type is `restricted`.
+	Name *string `json:"name"`
+	// Whether only some of the team may read its records. Its name then stays
+	// out of the API.
+	Restricted bool `json:"restricted"`
+}
+
+// CustomerRecord is that a customer has a record: which, from when and until
+// when. What it says, its files and its signature are never part of the API.
+type CustomerRecord struct {
+	ID         string `json:"id"`
+	Object     string `json:"object"`
+	LocationID string `json:"location_id"`
+	// Whose it is. Their name and phone are read from `GET /customers/{id}`,
+	// with its own scope.
+	Customer CustomerRecordCustomer `json:"customer"`
+	// Who it is about, when it is someone the customer books for, such as their
+	// son. Null: the customer themselves.
+	AttendeeName *string `json:"attendee_name"`
+	// The record type.
+	Type CustomerRecordType `json:"type"`
+	// The visit it was written for, when there is one.
+	BookingID *string `json:"booking_id"`
+	// One of: valid, expiring, expired.
+	Standing string `json:"standing"`
+	// Whether it was signed. A signed record never changes.
+	Signed bool `json:"signed"`
+	// Whether the customer filled it in from a link.
+	FilledByCustomer bool `json:"filled_by_customer"`
+	// The date on the record.
+	RecordedAt string `json:"recorded_at"`
+	// When it stops being valid. Null: never.
+	ExpiresAt *string `json:"expires_at"`
+	// A moment in UTC, in ISO 8601.
+	CreatedAt string `json:"created_at"`
+}
+
+type CustomerRecordList struct {
+	Object string           `json:"object"`
+	Data   []CustomerRecord `json:"data"`
+	// Send it as `cursor` to read the next page. Null on the last page.
+	NextCursor *string `json:"next_cursor"`
+}
+
+// PageData returns the items of the page.
+func (p *CustomerRecordList) PageData() []CustomerRecord { return p.Data }
+
+// PageNextCursor returns the cursor of the next page; nil on the last.
+func (p *CustomerRecordList) PageNextCursor() *string { return p.NextCursor }
+
+// CustomerRecordStandingTypesItemType is the record type.
+type CustomerRecordStandingTypesItemType struct {
+	ID string `json:"id"`
+	// What the business calls it. Null when the type is `restricted`.
+	Name *string `json:"name"`
+	// Whether only some of the team may read its records. Its name then stays
+	// out of the API.
+	Restricted bool `json:"restricted"`
+}
+
+type CustomerRecordStandingTypesItemOpenRequest struct {
+	ID string `json:"id"`
+	// A moment in UTC, in ISO 8601.
+	CreatedAt string `json:"created_at"`
+	// A moment in UTC, in ISO 8601.
+	ExpiresAt string `json:"expires_at"`
+}
+
+type CustomerRecordStandingTypesItem struct {
+	// The record type.
+	Type CustomerRecordStandingTypesItemType `json:"type"`
+	// Whether a booking or the door asks for it.
+	Required bool `json:"required"`
+	// `missing`: never given. `valid`. `expiring`: valid, with 15 days or less
+	// left. `expired`. Null for a type written on each visit, which nobody
+	// owes. One of: missing, valid, expiring, expired.
+	Standing *string `json:"standing"`
+	// When the one that lasts longest stops being valid, or stopped. Null when
+	// there is none or it never expires.
+	ExpiresAt *string `json:"expires_at"`
+	// The link the customer has and did not answer yet, if any. `POST
+	// /record-requests` gives its `url` again.
+	OpenRequest *CustomerRecordStandingTypesItemOpenRequest `json:"open_request"`
+}
+
+// CustomerRecordStanding is how a customer stands with each record the business
+// keeps.
+type CustomerRecordStanding struct {
+	Object     string `json:"object"`
+	CustomerID string `json:"customer_id"`
+	// Who it is about, when it is someone the customer books for, such as their
+	// son. Null: the customer themselves.
+	AttendeeName *string                           `json:"attendee_name"`
+	LocationID   string                            `json:"location_id"`
+	Types        []CustomerRecordStandingTypesItem `json:"types"`
+}
+
 type CustomerWriteDocument struct {
 	Type   *string `json:"type,omitempty"`
 	Number string  `json:"number"`
@@ -4850,9 +5235,9 @@ type Event struct {
 	// work_order.updated, asset.created, asset.updated, service.created,
 	// service.updated, professional.created, professional.updated,
 	// block.created, block.deleted, customer.created, customer.updated,
-	// conversation.handoff_requested, conversation.resolved, message.received,
-	// survey.responded, payment.created, payment.paid, payment.failed,
-	// payment.expired, payment.canceled, payment.refunded,
+	// record.completed, conversation.handoff_requested, conversation.resolved,
+	// message.received, survey.responded, payment.created, payment.paid,
+	// payment.failed, payment.expired, payment.canceled, payment.refunded,
 	// payment.review_required, payment.disputed, invoice.issued,
 	// credit_note.issued.
 	Type string `json:"type"`
@@ -4861,11 +5246,11 @@ type Event struct {
 	// What the event is about as it is now, told apart by its `object`: an
 	// order, a location's order settings, a product, a booking, a service, a
 	// professional, a block, a class session, an enrollment, a membership, a
-	// check-in, a customer, a conversation, a message, a survey response, a
-	// payment, an invoice, a work order or an asset (a credit note is an
-	// invoice with `kind: credit_note`). Null when it no longer exists, except
-	// a removed block, which is sent as it was, and a deleted product, which is
-	// sent as its `id` with `deleted: true`.
+	// check-in, a customer, a customer record, a conversation, a message, a
+	// survey response, a payment, an invoice, a work order or an asset (a
+	// credit note is an invoice with `kind: credit_note`). Null when it no
+	// longer exists, except a removed block, which is sent as it was, and a
+	// deleted product, which is sent as its `id` with `deleted: true`.
 	Data json.RawMessage `json:"data"`
 }
 
@@ -5192,8 +5577,8 @@ type Location struct {
 	// What the location has switched on that the owner's plan includes. An
 	// endpoint of a module that is off here answers with its `*.not_enabled`
 	// error. One of: reservations, rentals, classes, memberships, access,
-	// commerce, counter, work_orders, payments, staff, resources, analytics,
-	// advanced_catalog, satisfaction_surveys, automatic_printing,
+	// commerce, counter, work_orders, records, payments, staff, resources,
+	// analytics, advanced_catalog, satisfaction_surveys, automatic_printing,
 	// electronic_invoicing.
 	Modules []string `json:"modules"`
 	// A moment in UTC, in ISO 8601.
@@ -6928,6 +7313,134 @@ func (p *QuoteList) PageData() []Quote { return p.Data }
 // PageNextCursor returns the cursor of the next page; nil on the last.
 func (p *QuoteList) PageNextCursor() *string { return p.NextCursor }
 
+// RecordRequestCustomer is whose it is. Their name and phone are read from `GET
+// /customers/{id}`, with its own scope.
+type RecordRequestCustomer struct {
+	ID         string  `json:"id"`
+	ExternalID *string `json:"external_id"`
+}
+
+// RecordRequestType is the record type.
+type RecordRequestType struct {
+	ID string `json:"id"`
+	// What the business calls it. Null when the type is `restricted`.
+	Name *string `json:"name"`
+	// Whether only some of the team may read its records. Its name then stays
+	// out of the API.
+	Restricted bool `json:"restricted"`
+}
+
+// RecordRequest is a link a customer fills in a record from.
+type RecordRequest struct {
+	ID         string `json:"id"`
+	Object     string `json:"object"`
+	LocationID string `json:"location_id"`
+	// Whose it is. Their name and phone are read from `GET /customers/{id}`,
+	// with its own scope.
+	Customer RecordRequestCustomer `json:"customer"`
+	// Who it is about, when it is someone the customer books for, such as their
+	// son. Null: the customer themselves.
+	AttendeeName *string `json:"attendee_name"`
+	// The record type.
+	Type      RecordRequestType `json:"type"`
+	BookingID *string           `json:"booking_id"`
+	// `open` waits for the customer; `completed` was answered; `expired` ran
+	// past `expires_at`; `canceled` was called off. One of: open, completed,
+	// expired, canceled.
+	Status string `json:"status"`
+	// The page where the customer fills in and signs the record. Whoever has it
+	// can answer for them: give it to the customer alone. Null once it is not
+	// `open`.
+	URL *string `json:"url"`
+	// With `send`: `queued` is on its way on WhatsApp; `not_sent` could not go
+	// (the customer has no WhatsApp here or opted out, or the business turned
+	// that message off), so give them the `url` yourself. Null when it was not
+	// asked to be sent. One of: queued, not_sent.
+	Delivery *string `json:"delivery"`
+	// A moment in UTC, in ISO 8601.
+	ExpiresAt string `json:"expires_at"`
+	// A moment in UTC, in ISO 8601.
+	CreatedAt string `json:"created_at"`
+}
+
+type RecordRequestCreate struct {
+	// Who is asked: the customer's `id`, or `ext:` followed by your
+	// `external_id`.
+	CustomerID string `json:"customer_id"`
+	// Which record, from `GET /record-types`: one whose `customer_fills` is
+	// true.
+	RecordTypeID string `json:"record_type_id"`
+	// The customer's booking it is for, by its `id` or `ext:` and your
+	// `external_id`. The record then shows with that visit. When the booking is
+	// for someone else (`attendee_name`), the record asked for is theirs.
+	BookingID *string `json:"booking_id,omitempty"`
+	// Whose record it is, when it is someone the customer books for and there
+	// is no booking to say so. Leave it out with `booking_id`.
+	AttendeeName *string `json:"attendee_name,omitempty"`
+	// Whether Wonkka sends the link to the customer on WhatsApp. Left out or
+	// `false`, nothing is sent and `url` is yours to give them.
+	Send *bool `json:"send,omitempty"`
+}
+
+// RecordType is a kind of record the business keeps about its customers, with
+// its rules. Its document and fields are not part of the API.
+type RecordType struct {
+	ID         string `json:"id"`
+	Object     string `json:"object"`
+	LocationID string `json:"location_id"`
+	// What the business calls it. Null when the type is `restricted`: the panel
+	// shows which one has this `id`.
+	Name *string `json:"name"`
+	// Whether only some of the team may read its records (managers, or who
+	// wrote each one). Its name and its records stay out of the API; whether a
+	// customer has it does not.
+	Restricted bool `json:"restricted"`
+	// `once`: one in force per customer, such as a medical clearance. `visit`:
+	// an entry per visit, which is never asked for and never expires. One of:
+	// once, visit.
+	Frequency string `json:"frequency"`
+	// Whether the customer fills it in from a link, which is what `POST
+	// /record-requests` gives. Otherwise only the team does, in the panel.
+	CustomerFills bool `json:"customer_fills"`
+	// `never` expires; `months` after its date (`validity_months`); or on the
+	// `date` written on each record. One of: never, months, date.
+	Expiry string `json:"expiry"`
+	// How long it is valid, when `expiry` is `months`.
+	ValidityMonths *int64 `json:"validity_months"`
+	// Whether the customer is asked for a new one on WhatsApp before it
+	// expires.
+	RemindsExpiry bool `json:"reminds_expiry"`
+	// What a booking does when the customer has none in force. `ask` sends them
+	// the link after booking. `require` refuses what the customer books on
+	// their own until it is complete, with the assistant or with `POST
+	// /bookings` (`booking.rejected`); the team still can, and so does
+	// `override_rules`. An enrollment made with `POST /enrollments` is the
+	// team's, and is not stopped. One of: none, ask, require.
+	BookingRule string `json:"booking_rule"`
+	// The services `booking_rule` is about. Null: every service, or no rule.
+	BookingServiceIDs []string `json:"booking_service_ids"`
+	// `block`: the door does not let in who has none in force
+	// (`record_required` in an access check). One of: none, block.
+	AccessRule string `json:"access_rule"`
+	// A moment in UTC, in ISO 8601.
+	CreatedAt string `json:"created_at"`
+	// A moment in UTC, in ISO 8601.
+	UpdatedAt string `json:"updated_at"`
+}
+
+type RecordTypeList struct {
+	Object string       `json:"object"`
+	Data   []RecordType `json:"data"`
+	// Send it as `cursor` to read the next page. Null on the last page.
+	NextCursor *string `json:"next_cursor"`
+}
+
+// PageData returns the items of the page.
+func (p *RecordTypeList) PageData() []RecordType { return p.Data }
+
+// PageNextCursor returns the cursor of the next page; nil on the last.
+func (p *RecordTypeList) PageNextCursor() *string { return p.NextCursor }
+
 // Refund is money of a payment that goes back to the customer.
 type Refund struct {
 	ID         string `json:"id"`
@@ -7330,22 +7843,22 @@ type WebhookEndpoint struct {
 	Name   string `json:"name"`
 	URL    string `json:"url"`
 	// The event types it hears about. Empty, for an endpoint made in the panel,
-	// is every event except `message.received`. One of: order.created,
-	// order.updated, order.overdue, order_intake.updated, product.created,
-	// product.updated, product.deleted, product.stock_changed, booking.created,
-	// booking.updated, class_session.created, class_session.updated,
-	// enrollment.created, enrollment.updated, enrollment.waitlist_offered,
-	// membership.created, membership.updated, membership.payment_due,
-	// membership.payment_paid, membership.expired,
+	// is every event except `message.received` and `record.completed`. One of:
+	// order.created, order.updated, order.overdue, order_intake.updated,
+	// product.created, product.updated, product.deleted, product.stock_changed,
+	// booking.created, booking.updated, class_session.created,
+	// class_session.updated, enrollment.created, enrollment.updated,
+	// enrollment.waitlist_offered, membership.created, membership.updated,
+	// membership.payment_due, membership.payment_paid, membership.expired,
 	// membership.plan_change_requested, membership.renewal_requested,
 	// check_in.created, work_order.created, work_order.updated, asset.created,
 	// asset.updated, service.created, service.updated, professional.created,
 	// professional.updated, block.created, block.deleted, customer.created,
-	// customer.updated, conversation.handoff_requested, conversation.resolved,
-	// message.received, survey.responded, payment.created, payment.paid,
-	// payment.failed, payment.expired, payment.canceled, payment.refunded,
-	// payment.review_required, payment.disputed, invoice.issued,
-	// credit_note.issued.
+	// customer.updated, record.completed, conversation.handoff_requested,
+	// conversation.resolved, message.received, survey.responded,
+	// payment.created, payment.paid, payment.failed, payment.expired,
+	// payment.canceled, payment.refunded, payment.review_required,
+	// payment.disputed, invoice.issued, credit_note.issued.
 	Events []string `json:"events"`
 	// The location it is held to when a key held to one location made it: it
 	// then hears only that location's events and workspace-level ones. Null:
@@ -7370,22 +7883,22 @@ type WebhookEndpointCreate struct {
 	// event needs the read scope of what it is about, and naming one the key
 	// cannot read answers `auth.insufficient_scope`. Empty is every event the
 	// key may read, written out in the answer's `events`, except
-	// `message.received`, which has to be named. One of: order.created,
-	// order.updated, order.overdue, order_intake.updated, product.created,
-	// product.updated, product.deleted, product.stock_changed, booking.created,
-	// booking.updated, class_session.created, class_session.updated,
-	// enrollment.created, enrollment.updated, enrollment.waitlist_offered,
-	// membership.created, membership.updated, membership.payment_due,
-	// membership.payment_paid, membership.expired,
+	// `message.received` and `record.completed`, which have to be named. One
+	// of: order.created, order.updated, order.overdue, order_intake.updated,
+	// product.created, product.updated, product.deleted, product.stock_changed,
+	// booking.created, booking.updated, class_session.created,
+	// class_session.updated, enrollment.created, enrollment.updated,
+	// enrollment.waitlist_offered, membership.created, membership.updated,
+	// membership.payment_due, membership.payment_paid, membership.expired,
 	// membership.plan_change_requested, membership.renewal_requested,
 	// check_in.created, work_order.created, work_order.updated, asset.created,
 	// asset.updated, service.created, service.updated, professional.created,
 	// professional.updated, block.created, block.deleted, customer.created,
-	// customer.updated, conversation.handoff_requested, conversation.resolved,
-	// message.received, survey.responded, payment.created, payment.paid,
-	// payment.failed, payment.expired, payment.canceled, payment.refunded,
-	// payment.review_required, payment.disputed, invoice.issued,
-	// credit_note.issued.
+	// customer.updated, record.completed, conversation.handoff_requested,
+	// conversation.resolved, message.received, survey.responded,
+	// payment.created, payment.paid, payment.failed, payment.expired,
+	// payment.canceled, payment.refunded, payment.review_required,
+	// payment.disputed, invoice.issued, credit_note.issued.
 	Events *[]string `json:"events,omitempty"`
 }
 
@@ -7396,22 +7909,22 @@ type WebhookEndpointCreated struct {
 	Name   string `json:"name"`
 	URL    string `json:"url"`
 	// The event types it hears about. Empty, for an endpoint made in the panel,
-	// is every event except `message.received`. One of: order.created,
-	// order.updated, order.overdue, order_intake.updated, product.created,
-	// product.updated, product.deleted, product.stock_changed, booking.created,
-	// booking.updated, class_session.created, class_session.updated,
-	// enrollment.created, enrollment.updated, enrollment.waitlist_offered,
-	// membership.created, membership.updated, membership.payment_due,
-	// membership.payment_paid, membership.expired,
+	// is every event except `message.received` and `record.completed`. One of:
+	// order.created, order.updated, order.overdue, order_intake.updated,
+	// product.created, product.updated, product.deleted, product.stock_changed,
+	// booking.created, booking.updated, class_session.created,
+	// class_session.updated, enrollment.created, enrollment.updated,
+	// enrollment.waitlist_offered, membership.created, membership.updated,
+	// membership.payment_due, membership.payment_paid, membership.expired,
 	// membership.plan_change_requested, membership.renewal_requested,
 	// check_in.created, work_order.created, work_order.updated, asset.created,
 	// asset.updated, service.created, service.updated, professional.created,
 	// professional.updated, block.created, block.deleted, customer.created,
-	// customer.updated, conversation.handoff_requested, conversation.resolved,
-	// message.received, survey.responded, payment.created, payment.paid,
-	// payment.failed, payment.expired, payment.canceled, payment.refunded,
-	// payment.review_required, payment.disputed, invoice.issued,
-	// credit_note.issued.
+	// customer.updated, record.completed, conversation.handoff_requested,
+	// conversation.resolved, message.received, survey.responded,
+	// payment.created, payment.paid, payment.failed, payment.expired,
+	// payment.canceled, payment.refunded, payment.review_required,
+	// payment.disputed, invoice.issued, credit_note.issued.
 	Events []string `json:"events"`
 	// The location it is held to when a key held to one location made it: it
 	// then hears only that location's events and workspace-level ones. Null:
@@ -7456,22 +7969,22 @@ type WebhookEndpointUpdate struct {
 	// event needs the read scope of what it is about, and naming one the key
 	// cannot read answers `auth.insufficient_scope`. Empty is every event the
 	// key may read, written out in the answer's `events`, except
-	// `message.received`, which has to be named. One of: order.created,
-	// order.updated, order.overdue, order_intake.updated, product.created,
-	// product.updated, product.deleted, product.stock_changed, booking.created,
-	// booking.updated, class_session.created, class_session.updated,
-	// enrollment.created, enrollment.updated, enrollment.waitlist_offered,
-	// membership.created, membership.updated, membership.payment_due,
-	// membership.payment_paid, membership.expired,
+	// `message.received` and `record.completed`, which have to be named. One
+	// of: order.created, order.updated, order.overdue, order_intake.updated,
+	// product.created, product.updated, product.deleted, product.stock_changed,
+	// booking.created, booking.updated, class_session.created,
+	// class_session.updated, enrollment.created, enrollment.updated,
+	// enrollment.waitlist_offered, membership.created, membership.updated,
+	// membership.payment_due, membership.payment_paid, membership.expired,
 	// membership.plan_change_requested, membership.renewal_requested,
 	// check_in.created, work_order.created, work_order.updated, asset.created,
 	// asset.updated, service.created, service.updated, professional.created,
 	// professional.updated, block.created, block.deleted, customer.created,
-	// customer.updated, conversation.handoff_requested, conversation.resolved,
-	// message.received, survey.responded, payment.created, payment.paid,
-	// payment.failed, payment.expired, payment.canceled, payment.refunded,
-	// payment.review_required, payment.disputed, invoice.issued,
-	// credit_note.issued.
+	// customer.updated, record.completed, conversation.handoff_requested,
+	// conversation.resolved, message.received, survey.responded,
+	// payment.created, payment.paid, payment.failed, payment.expired,
+	// payment.canceled, payment.refunded, payment.review_required,
+	// payment.disputed, invoice.issued, credit_note.issued.
 	Events *[]string `json:"events,omitempty"`
 }
 
@@ -7738,6 +8251,9 @@ type DeleteProductBody struct {
 }
 
 type CancelGiftCardBody struct {
+}
+
+type CancelRecordRequestBody struct {
 }
 
 type HoldConversationBody struct {

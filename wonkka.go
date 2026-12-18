@@ -30,7 +30,7 @@ import (
 )
 
 // Version is the version of this module, as the User-Agent sends it.
-const Version = "1.1.0"
+const Version = "1.2.0"
 
 const (
 	defaultBaseURL    = "https://api.wonkka.app/v1"
