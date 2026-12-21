@@ -3589,6 +3589,18 @@ type AssistantKnowledge struct {
 	ProductChoice string `json:"product_choice"`
 	// The questions customers ask most, each answered.
 	Faqs []AssistantKnowledgeFaqsItem `json:"faqs"`
+	// Topics the assistant always passes to a person instead of answering, from
+	// a closed list. `discount_request`: the customer asks for a discount or a
+	// better price. `refund_or_return`: a refund, a return or an exchange.
+	// `payment_problem`: a payment that failed, was charged twice or did not
+	// arrive. `large_order`: buying wholesale or a large quantity.
+	// `custom_quote`: a quote for an event, a group or something not in the
+	// catalog. `health_question`: a health or medical question, or whether a
+	// treatment suits them. `job_or_supplier`: working at the business, selling
+	// to it or offering a partnership. One of: discount_request,
+	// refund_or_return, payment_problem, large_order, custom_quote,
+	// health_question, job_or_supplier.
+	HandoffTopics []string `json:"handoff_topics"`
 }
 
 type AssistantKnowledgeWriteFaqsItem struct {
@@ -3616,6 +3628,19 @@ type AssistantKnowledgeWrite struct {
 	ProductChoice *string `json:"product_choice,omitempty"`
 	// The whole list of frequent questions: it replaces the one there was.
 	Faqs *[]AssistantKnowledgeWriteFaqsItem `json:"faqs,omitempty"`
+	// Topics the assistant always passes to a person instead of answering, from
+	// a closed list. `discount_request`: the customer asks for a discount or a
+	// better price. `refund_or_return`: a refund, a return or an exchange.
+	// `payment_problem`: a payment that failed, was charged twice or did not
+	// arrive. `large_order`: buying wholesale or a large quantity.
+	// `custom_quote`: a quote for an event, a group or something not in the
+	// catalog. `health_question`: a health or medical question, or whether a
+	// treatment suits them. `job_or_supplier`: working at the business, selling
+	// to it or offering a partnership. The list replaces the one there was;
+	// send it empty to pass none. One of: discount_request, refund_or_return,
+	// payment_problem, large_order, custom_quote, health_question,
+	// job_or_supplier.
+	HandoffTopics *[]string `json:"handoff_topics,omitempty"`
 }
 
 type AvailabilitySlotsItem struct {
@@ -4368,12 +4393,15 @@ type ClassServiceProfessionalsItem struct {
 
 // ClassService is a group class of the catalog, with what a seat costs.
 type ClassService struct {
-	ID              string  `json:"id"`
-	Object          string  `json:"object"`
-	LocationID      string  `json:"location_id"`
-	Name            string  `json:"name"`
-	Description     *string `json:"description"`
-	DurationMinutes *int64  `json:"duration_minutes"`
+	ID         string `json:"id"`
+	Object     string `json:"object"`
+	LocationID string `json:"location_id"`
+	Name       string `json:"name"`
+	// Other names customers use for it; the WhatsApp assistant understands them
+	// and its search finds it by them. Up to 8, 40 characters each.
+	AlternateNames  []string `json:"alternate_names"`
+	Description     *string  `json:"description"`
+	DurationMinutes *int64   `json:"duration_minutes"`
 	// How many people a session takes, unless one says otherwise.
 	Capacity *int64 `json:"capacity"`
 	// What a single class costs today.
@@ -6852,9 +6880,12 @@ type Product struct {
 	LocationID string `json:"location_id"`
 	// Your own code for the product (its SKU). Unique in the location. Use it
 	// to address the product as `ext:<external_id>`.
-	ExternalID  *string `json:"external_id"`
-	Name        string  `json:"name"`
-	Description *string `json:"description"`
+	ExternalID *string `json:"external_id"`
+	Name       string  `json:"name"`
+	// Other names customers use for it; the WhatsApp assistant understands them
+	// and its search finds it by them. Up to 8, 40 characters each.
+	AlternateNames []string `json:"alternate_names"`
+	Description    *string  `json:"description"`
 	// A public link to the product's photo, as customers get it on WhatsApp. It
 	// changes when the photo does. Null when it has none.
 	ImageURL *string `json:"image_url"`
@@ -7124,6 +7155,11 @@ type ProductWrite struct {
 	ExternalID string `json:"external_id"`
 	// Required to create a product.
 	Name *string `json:"name,omitempty"`
+	// Other names customers use for it; the WhatsApp assistant understands them
+	// and its search finds it by them. Up to 8, 40 characters each. The list
+	// replaces the one stored, without repeats or the name itself; send it
+	// empty to clear them. Left out, they stay as they are.
+	AlternateNames *[]string `json:"alternate_names,omitempty"`
 	// The list price, in the minor unit. Required to create a product.
 	Price *ProductWritePrice `json:"price,omitempty"`
 	// Created when the location has no category by that name.
@@ -7180,6 +7216,10 @@ type Professional struct {
 	Object     string `json:"object"`
 	LocationID string `json:"location_id"`
 	Name       string `json:"name"`
+	// Other names customers call this person by; the WhatsApp assistant
+	// understands them and its search finds the person by any of them. Up to 8,
+	// 40 characters each.
+	AlternateNames []string `json:"alternate_names"`
 	// Their photo, when they have one.
 	AvatarURL *string `json:"avatar_url"`
 	// `active` takes bookings; `inactive` is on leave and takes none for now;
@@ -7538,6 +7578,9 @@ type Service struct {
 	// One of: appointment, rental.
 	Kind string `json:"kind"`
 	Name string `json:"name"`
+	// Other names customers use for it; the WhatsApp assistant understands them
+	// and its search finds it by them. Up to 8, 40 characters each.
+	AlternateNames []string `json:"alternate_names"`
 	// Whether customers can book it now: false once it is switched off or left
 	// without a price. Lists return only bookable services; an event's data may
 	// carry one that is not.
@@ -7660,8 +7703,13 @@ type ServiceWrite struct {
 	// by the hour. A service never changes kind. One of: appointment, rental.
 	Kind *string `json:"kind,omitempty"`
 	// Required to create a service.
-	Name        *string `json:"name,omitempty"`
-	Description *string `json:"description,omitempty"`
+	Name *string `json:"name,omitempty"`
+	// Other names customers use for it; the WhatsApp assistant understands them
+	// and its search finds it by them. Up to 8, 40 characters each. The list
+	// replaces the one stored, without repeats or the name itself; send it
+	// empty to clear them. Left out, they stay as they are.
+	AlternateNames *[]string `json:"alternate_names,omitempty"`
+	Description    *string   `json:"description,omitempty"`
 	// How long a booking of it lasts. Required to create a service.
 	DurationMinutes *int64 `json:"duration_minutes,omitempty"`
 	// The list price, in the minor unit. Required to create a service.
