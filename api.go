@@ -1583,6 +1583,33 @@ func (r *BookingsResource) Reschedule(ctx context.Context, id string, body *Book
 	return &out, nil
 }
 
+// RetrieveRentalExtension calls GET /bookings/{id}/extension: retrieve how long
+// a rental can be kept.
+func (r *BookingsResource) RetrieveRentalExtension(ctx context.Context, id string) (*RentalExtension, error) {
+	segment, err := pathID(id)
+	if err != nil {
+		return nil, err
+	}
+	var out RentalExtension
+	if err := r.client.do(ctx, "GET", "/bookings/"+segment+"/extension", nil, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ExtendRental calls POST /bookings/{id}/extend: extend a rental.
+func (r *BookingsResource) ExtendRental(ctx context.Context, id string, body *RentalExtend) (*Booking, error) {
+	segment, err := pathID(id)
+	if err != nil {
+		return nil, err
+	}
+	var out Booking
+	if err := r.client.do(ctx, "POST", "/bookings/"+segment+"/extend", nil, body, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // MarkAttendance calls POST /bookings/{id}/attendance: mark a booking's
 // attendance.
 func (r *BookingsResource) MarkAttendance(ctx context.Context, id string, body *BookingAttendance) (*Booking, error) {
@@ -1840,6 +1867,7 @@ type BookingsRetrieveServiceAvailabilityParams struct {
 	DateFrom       *string
 	DateTo         *string
 	ProfessionalID *string
+	StayUnits      *int64
 }
 
 func (p *BookingsRetrieveServiceAvailabilityParams) query() url.Values {
@@ -1851,6 +1879,7 @@ func (p *BookingsRetrieveServiceAvailabilityParams) query() url.Values {
 	setQuery(query, "date_from", p.DateFrom)
 	setQuery(query, "date_to", p.DateTo)
 	setQuery(query, "professional_id", p.ProfessionalID)
+	setQuery(query, "stay_units", p.StayUnits)
 	return query
 }
 
@@ -3656,6 +3685,26 @@ type AvailabilitySlotsItem struct {
 	ResourceIDs []string `json:"resource_ids"`
 }
 
+type AvailabilityRentalStartsItemLengthsItem struct {
+	// How many periods: what `POST /bookings` takes as `stay_units`.
+	StayUnits int64 `json:"stay_units"`
+	// A moment in UTC, in ISO 8601.
+	EndsAt string `json:"ends_at"`
+	Price  Money  `json:"price"`
+}
+
+type AvailabilityRentalStartsItem struct {
+	// The date it can start on, in the location's time zone.
+	Date string `json:"date"`
+	// When it is handed over that day: what `POST /bookings` takes as
+	// `starts_at`.
+	StartsAt string `json:"starts_at"`
+	// Each length it can be rented for from that date, with its list price for
+	// all of it. It may skip one: one night can be taken or end on a closed day
+	// while two are fine.
+	Lengths []AvailabilityRentalStartsItemLengthsItem `json:"lengths"`
+}
+
 // Availability is the times a service can still be booked, on one day or over a
 // few.
 type Availability struct {
@@ -3668,6 +3717,11 @@ type Availability struct {
 	// The location's time zone, which `date` is read in.
 	Timezone string                  `json:"timezone"`
 	Slots    []AvailabilitySlotsItem `json:"slots"`
+	// For a rental by dates (the service's `rental_terms`), the dates it can
+	// start on; its `slots` are empty. Lengths go up to 30 unless its minimum
+	// or the `stay_units` asked for is longer. Null for a service booked by the
+	// hour.
+	RentalStarts []AvailabilityRentalStartsItem `json:"rental_starts"`
 }
 
 type BlockProfessional struct {
@@ -3787,8 +3841,13 @@ type Booking struct {
 	// A moment in UTC, in ISO 8601.
 	StartsAt string `json:"starts_at"`
 	// A moment in UTC, in ISO 8601.
-	EndsAt   string           `json:"ends_at"`
-	Customer *BookingCustomer `json:"customer"`
+	EndsAt string `json:"ends_at"`
+	// What a rental by dates was booked in; null for any other booking. One of:
+	// day, night, week, half_month, month.
+	StayUnit *string `json:"stay_unit"`
+	// How many periods it was booked for; null for any other booking.
+	StayUnits *int64           `json:"stay_units"`
+	Customer  *BookingCustomer `json:"customer"`
 	// Who comes, when it is not the customer who booked.
 	AttendeeName *string `json:"attendee_name"`
 	// Whether the customer came, as the team marked it once the time started.
@@ -3853,10 +3912,18 @@ type BookingCreate struct {
 	// are that person's. The confirmation and the payment stay the customer's.
 	AttendeeName *string `json:"attendee_name,omitempty"`
 	ServiceID    string  `json:"service_id"`
-	// When it starts, in ISO 8601.
+	// When it starts, in ISO 8601. For a rental by dates, any time of the date
+	// it starts on, in the location's time zone: its hours are the rental's
+	// own.
 	StartsAt string `json:"starts_at"`
-	// When it ends. Left out, the service's own duration decides.
+	// When it ends. Left out, the service's own duration decides. Not read when
+	// `stay_units` is sent.
 	EndsAt *string `json:"ends_at,omitempty"`
+	// How many periods, for a rental sold that way (the service's
+	// `rental_terms`). Left out, they are counted from `starts_at` to `ends_at`
+	// and, without an end, it is the fewest the rental takes. Sent for anything
+	// else, the booking is refused.
+	StayUnits *int64 `json:"stay_units,omitempty"`
 	// Who attends it. Required when the service needs a professional.
 	ProfessionalID *string `json:"professional_id,omitempty"`
 	// The unit it takes, for a service booked by unit. Left out, the first free
@@ -4057,7 +4124,9 @@ type BookingRepeatPreviewCreate struct {
 }
 
 type BookingReschedule struct {
-	// When it starts now, in ISO 8601. The booking keeps its length.
+	// When it starts now, in ISO 8601. The booking keeps its length. A rental
+	// by dates moves to that date, in the location's time zone, and keeps its
+	// hours too.
 	StartsAt string `json:"starts_at"`
 	// Who attends it now. Left out, the same person.
 	ProfessionalID *string `json:"professional_id,omitempty"`
@@ -7530,6 +7599,86 @@ func (p *RefundList) PageData() []Refund { return p.Data }
 // PageNextCursor returns the cursor of the next page; nil on the last.
 func (p *RefundList) PageNextCursor() *string { return p.NextCursor }
 
+type RentalExtend struct {
+	// How many periods to add, for a rental sold that way. Send this or
+	// `ends_at`.
+	AddedUnits *int64 `json:"added_units,omitempty"`
+	// When it ends now, in ISO 8601: one of the ends `GET
+	// /bookings/{id}/extension` lists. The end the booking already has changes
+	// nothing, so sending this again is safe.
+	EndsAt *string `json:"ends_at,omitempty"`
+	// Whether the customer is told on WhatsApp. Left out, they are.
+	NotifyCustomer *bool `json:"notify_customer,omitempty"`
+}
+
+type RentalExtensionOptionsItem struct {
+	// When it would end: what `POST /bookings/{id}/extend` takes as `ends_at`.
+	EndsAt string `json:"ends_at"`
+	// How many periods that adds; null for a rental by the hour.
+	AddedUnits *int64 `json:"added_units"`
+	// What that adds to the booking's total.
+	Price Money `json:"price"`
+}
+
+// RentalExtension is until when a rental can be kept, and what that costs.
+type RentalExtension struct {
+	Object    string `json:"object"`
+	BookingID string `json:"booking_id"`
+	// When the rental ends now.
+	EndsAt string `json:"ends_at"`
+	// Every end it can be kept until, soonest first; empty when its unit is
+	// taken right after.
+	Options []RentalExtensionOptionsItem `json:"options"`
+}
+
+// RentalTerms is how a rental sold by dates works.
+type RentalTerms struct {
+	// What one period is, and what the price is for: a `day` (a bike, a car), a
+	// `night` (a cabin), a `week`, a `half_month` of 15 days or a `month`, from
+	// a date to the same one of the next month (a parking space). One of: day,
+	// night, week, half_month, month.
+	Unit string `json:"unit"`
+	// When it is handed over on its first day, as `HH:MM` in the location's
+	// time zone.
+	StartTime string `json:"start_time"`
+	// When it comes back, as `HH:MM`. No later than `start_time`, it ends on
+	// the date its last period is complete: one night, the next day; one month
+	// from the 5th, the 5th. Later than `start_time`, on the date before: one
+	// day comes back the same day. By the night it is never later.
+	EndTime string `json:"end_time"`
+	// The fewest periods it is rented for.
+	MinUnits int64 `json:"min_units"`
+	// The most periods it is rented for; null: no limit of its own, up to 90
+	// days or nights, 52 weeks, 24 half months or 12 months.
+	MaxUnits *int64 `json:"max_units"`
+	// Whether it only starts and ends while the location is open.
+	WithinHours bool `json:"within_hours"`
+}
+
+type RentalTermsWrite struct {
+	// What one period is, and what the price is for: a `day` (a bike, a car), a
+	// `night` (a cabin), a `week`, a `half_month` of 15 days or a `month`, from
+	// a date to the same one of the next month (a parking space). One of: day,
+	// night, week, half_month, month.
+	Unit string `json:"unit"`
+	// When it is handed over on its first day, as `HH:MM` in the location's
+	// time zone.
+	StartTime string `json:"start_time"`
+	// When it comes back, as `HH:MM`. No later than `start_time`, it ends on
+	// the date its last period is complete: one night, the next day; one month
+	// from the 5th, the 5th. Later than `start_time`, on the date before: one
+	// day comes back the same day. By the night it is never later.
+	EndTime string `json:"end_time"`
+	// The fewest periods it is rented for. Left out, 1.
+	MinUnits *int64 `json:"min_units,omitempty"`
+	// The most periods it is rented for. Left out or null, no limit of its own:
+	// up to 90 days or nights, 52 weeks, 24 half months or 12 months.
+	MaxUnits Nullable[int64] `json:"max_units,omitempty"`
+	// Whether it only starts and ends while the location is open. `false` for a
+	// place that takes guests on a day its desk is closed. Left out, `true`.
+	WithinHours *bool `json:"within_hours,omitempty"`
+}
+
 type ServiceCategory struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
@@ -7574,8 +7723,8 @@ type Service struct {
 	// Your own code for the service, when it has one. Unique in the location.
 	// Use it to address the service as `ext:<external_id>`.
 	ExternalID *string `json:"external_id"`
-	// An appointment with the business, or something it rents out by the hour.
-	// One of: appointment, rental.
+	// An appointment with the business, or something it rents out. One of:
+	// appointment, rental.
 	Kind string `json:"kind"`
 	Name string `json:"name"`
 	// Other names customers use for it; the WhatsApp assistant understands them
@@ -7589,9 +7738,15 @@ type Service struct {
 	// The service's photo, when it has one.
 	ImageURL *string          `json:"image_url"`
 	Category *ServiceCategory `json:"category"`
-	// How long a booking of it lasts.
+	// How long a booking of it lasts. 1440 for a rental by dates:
+	// `rental_terms` says how it is sold.
 	DurationMinutes *int64 `json:"duration_minutes"`
-	Price           *Money `json:"price"`
+	// Set when it is rented by dates: it is booked by dates (`rental_starts` of
+	// its availability, `stay_units` of a booking) and not by the hour. Null
+	// for an appointment or a rental by the hour.
+	RentalTerms *RentalTerms `json:"rental_terms"`
+	// What it costs. With `rental_terms`, what one period costs.
+	Price *Money `json:"price"`
 	// The next list price the business scheduled, which a booking for that day
 	// or later already pays. Null when none is scheduled.
 	ScheduledPrice *ServiceScheduledPrice `json:"scheduled_price"`
@@ -7654,12 +7809,13 @@ type ServiceSyncResult struct {
 	// One of: created, updated, skipped.
 	Status string `json:"status"`
 	// Why it was skipped. `name_duration_and_price_required`: the code is new
-	// and a service cannot be created without the three. `kind_cannot_change`:
-	// the `kind` sent is not the service's own. `external_id_taken`: something
-	// else of the location's catalog (a product, a class or a plan) already has
-	// that code. `rejected`: the business's own rules refused it; `detail` says
-	// why. One of: name_duration_and_price_required, kind_cannot_change,
-	// external_id_taken, rejected.
+	// and a service cannot be created without the three (a rental by dates
+	// needs no duration). `kind_cannot_change`: the `kind` sent is not the
+	// service's own. `external_id_taken`: something else of the location's
+	// catalog (a product, a class or a plan) already has that code. `rejected`:
+	// the business's own rules refused it; `detail` says why. One of:
+	// name_duration_and_price_required, kind_cannot_change, external_id_taken,
+	// rejected.
 	Reason *string `json:"reason"`
 	// With `rejected`, why, in the workspace's language and as the panel says
 	// it. With `created` or `updated`, set only when the service was saved but
@@ -7669,7 +7825,7 @@ type ServiceSyncResult struct {
 }
 
 // ServiceWritePrice is the list price, in the minor unit. Required to create a
-// service.
+// service. With `rental_terms`, it is the price of one period.
 type ServiceWritePrice struct {
 	Amount int64 `json:"amount"`
 	// Must be the workspace's currency.
@@ -7700,7 +7856,8 @@ type ServiceWrite struct {
 	// code creates one.
 	ExternalID string `json:"external_id"`
 	// What a new service is: an appointment (the default) or something rented
-	// by the hour. A service never changes kind. One of: appointment, rental.
+	// out, which one sent with `rental_terms` always is. A service never
+	// changes kind. One of: appointment, rental.
 	Kind *string `json:"kind,omitempty"`
 	// Required to create a service.
 	Name *string `json:"name,omitempty"`
@@ -7710,10 +7867,17 @@ type ServiceWrite struct {
 	// empty to clear them. Left out, they stay as they are.
 	AlternateNames *[]string `json:"alternate_names,omitempty"`
 	Description    *string   `json:"description,omitempty"`
-	// How long a booking of it lasts. Required to create a service.
+	// How long a booking of it lasts. Required to create a service. A rental by
+	// dates (`rental_terms`) does not need it.
 	DurationMinutes *int64 `json:"duration_minutes,omitempty"`
-	// The list price, in the minor unit. Required to create a service.
+	// The list price, in the minor unit. Required to create a service. With
+	// `rental_terms`, it is the price of one period.
 	Price *ServiceWritePrice `json:"price,omitempty"`
+	// Set to rent it by dates instead of by the hour: a cabin, a car. The
+	// object replaces the terms the rental had. `null` goes back to renting it
+	// by the hour and needs `duration_minutes`. Left out, nothing changes.
+	// Bookings already made stay as they are.
+	RentalTerms Nullable[RentalTermsWrite] `json:"rental_terms,omitempty"`
 	// `false` withdraws the service: it can no longer be booked, and its
 	// history stays. `true` brings it back.
 	Active *bool `json:"active,omitempty"`
