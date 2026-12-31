@@ -27,6 +27,7 @@ type Resources struct {
 	Access        *AccessResource
 	Payments      *PaymentsResource
 	WorkOrders    *WorkOrdersResource
+	DiningRoom    *DiningRoomResource
 	Invoices      *InvoicesResource
 	Webhooks      *WebhooksResource
 	Events        *EventsResource
@@ -51,6 +52,7 @@ func newResources(c *Client) Resources {
 	r.Access = &AccessResource{client: c}
 	r.Payments = &PaymentsResource{client: c}
 	r.WorkOrders = &WorkOrdersResource{client: c}
+	r.DiningRoom = &DiningRoomResource{client: c}
 	r.Invoices = &InvoicesResource{client: c}
 	r.Webhooks = &WebhooksResource{client: c}
 	r.Events = &EventsResource{client: c}
@@ -279,6 +281,31 @@ func (r *ProductsResource) ListStockAdjustments(ctx context.Context, id string, 
 	}
 	var out StockAdjustmentList
 	if err := r.client.do(ctx, "GET", "/products/"+segment+"/stock-adjustments", params.query(), nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ProductsSetAvailabilityParams is the query of Products.SetAvailability. A nil
+// field is left out.
+type ProductsSetAvailabilityParams struct {
+	LocationID *string
+}
+
+func (p *ProductsSetAvailabilityParams) query() url.Values {
+	query := url.Values{}
+	if p == nil {
+		return query
+	}
+	setQuery(query, "location_id", p.LocationID)
+	return query
+}
+
+// SetAvailability calls POST /products/availability: mark products as sold out
+// or available.
+func (r *ProductsResource) SetAvailability(ctx context.Context, body *ProductAvailabilityRequest, params *ProductsSetAvailabilityParams) (*ProductAvailabilityList, error) {
+	var out ProductAvailabilityList
+	if err := r.client.do(ctx, "POST", "/products/availability", params.query(), body, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil
@@ -2541,15 +2568,16 @@ type PaymentsListParams struct {
 	// disputed, failed, canceled, expired.
 	Status *string
 	// One of: cash, bank_transfer, card, other.
-	Method       *string
-	PaidAfter    *string
-	PaidBefore   *string
-	OrderID      *string
-	BookingID    *string
-	EnrollmentID *string
-	MembershipID *string
-	WorkOrderID  *string
-	CustomerID   *string
+	Method             *string
+	PaidAfter          *string
+	PaidBefore         *string
+	OrderID            *string
+	BookingID          *string
+	EnrollmentID       *string
+	MembershipID       *string
+	WorkOrderID        *string
+	TableReservationID *string
+	CustomerID         *string
 }
 
 func (p *PaymentsListParams) query() url.Values {
@@ -2569,6 +2597,7 @@ func (p *PaymentsListParams) query() url.Values {
 	setQuery(query, "enrollment_id", p.EnrollmentID)
 	setQuery(query, "membership_id", p.MembershipID)
 	setQuery(query, "work_order_id", p.WorkOrderID)
+	setQuery(query, "table_reservation_id", p.TableReservationID)
 	setQuery(query, "customer_id", p.CustomerID)
 	return query
 }
@@ -3154,6 +3183,363 @@ func (r *WorkOrdersResource) RecordPayment(ctx context.Context, id string, body 
 	return &out, nil
 }
 
+// DiningRoomResource is the diningRoom of the API: client.DiningRoom.
+type DiningRoomResource struct{ client *Client }
+
+// DiningRoomListTablesParams is the query of DiningRoom.ListTables. A nil field
+// is left out.
+type DiningRoomListTablesParams struct {
+	LocationID *string
+}
+
+func (p *DiningRoomListTablesParams) query() url.Values {
+	query := url.Values{}
+	if p == nil {
+		return query
+	}
+	setQuery(query, "location_id", p.LocationID)
+	return query
+}
+
+// ListTables calls GET /tables: list tables.
+func (r *DiningRoomResource) ListTables(ctx context.Context, params *DiningRoomListTablesParams) (*DiningTableList, error) {
+	var out DiningTableList
+	if err := r.client.do(ctx, "GET", "/tables", params.query(), nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DiningRoomRetrieveDiningSettingsParams is the query of
+// DiningRoom.RetrieveDiningSettings. A nil field is left out.
+type DiningRoomRetrieveDiningSettingsParams struct {
+	LocationID *string
+}
+
+func (p *DiningRoomRetrieveDiningSettingsParams) query() url.Values {
+	query := url.Values{}
+	if p == nil {
+		return query
+	}
+	setQuery(query, "location_id", p.LocationID)
+	return query
+}
+
+// RetrieveDiningSettings calls GET /dining-settings: retrieve the dining room's
+// settings.
+func (r *DiningRoomResource) RetrieveDiningSettings(ctx context.Context, params *DiningRoomRetrieveDiningSettingsParams) (*DiningSettings, error) {
+	var out DiningSettings
+	if err := r.client.do(ctx, "GET", "/dining-settings", params.query(), nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DiningRoomListTableBillsParams is the query of DiningRoom.ListTableBills. A
+// nil field is left out.
+type DiningRoomListTableBillsParams struct {
+	Limit      *int64
+	Cursor     *string
+	LocationID *string
+	// One of: open, closed.
+	Status      *string
+	TableID     *string
+	OpenedAfter *string
+}
+
+func (p *DiningRoomListTableBillsParams) query() url.Values {
+	query := url.Values{}
+	if p == nil {
+		return query
+	}
+	setQuery(query, "limit", p.Limit)
+	setQuery(query, "cursor", p.Cursor)
+	setQuery(query, "location_id", p.LocationID)
+	setQuery(query, "status", p.Status)
+	setQuery(query, "table_id", p.TableID)
+	setQuery(query, "opened_after", p.OpenedAfter)
+	return query
+}
+
+func (p *DiningRoomListTableBillsParams) setCursor(cursor *string) { p.Cursor = cursor }
+
+// ListTableBills calls GET /table-bills: list table bills.
+func (r *DiningRoomResource) ListTableBills(ctx context.Context, params *DiningRoomListTableBillsParams) (*TableBillList, error) {
+	var out TableBillList
+	if err := r.client.do(ctx, "GET", "/table-bills", params.query(), nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// RetrieveTableBill calls GET /table-bills/{id}: retrieve a table bill.
+func (r *DiningRoomResource) RetrieveTableBill(ctx context.Context, id string) (*TableBill, error) {
+	segment, err := pathID(id)
+	if err != nil {
+		return nil, err
+	}
+	var out TableBill
+	if err := r.client.do(ctx, "GET", "/table-bills/"+segment, nil, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DiningRoomOpenTableBillParams is the query of DiningRoom.OpenTableBill. A nil
+// field is left out.
+type DiningRoomOpenTableBillParams struct {
+	LocationID *string
+}
+
+func (p *DiningRoomOpenTableBillParams) query() url.Values {
+	query := url.Values{}
+	if p == nil {
+		return query
+	}
+	setQuery(query, "location_id", p.LocationID)
+	return query
+}
+
+// OpenTableBill calls POST /table-bills: open a table's bill.
+func (r *DiningRoomResource) OpenTableBill(ctx context.Context, body *TableBillCreate, params *DiningRoomOpenTableBillParams) (*TableBill, error) {
+	var out TableBill
+	if err := r.client.do(ctx, "POST", "/table-bills", params.query(), body, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// UpdateTableBill calls POST /table-bills/{id}: update a table bill.
+func (r *DiningRoomResource) UpdateTableBill(ctx context.Context, id string, body *TableBillUpdate) (*TableBill, error) {
+	segment, err := pathID(id)
+	if err != nil {
+		return nil, err
+	}
+	var out TableBill
+	if err := r.client.do(ctx, "POST", "/table-bills/"+segment, nil, body, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// CreateTableBillOrder calls POST /table-bills/{id}/orders: order for a table.
+func (r *DiningRoomResource) CreateTableBillOrder(ctx context.Context, id string, body *TableBillOrder) (*Order, error) {
+	segment, err := pathID(id)
+	if err != nil {
+		return nil, err
+	}
+	var out Order
+	if err := r.client.do(ctx, "POST", "/table-bills/"+segment+"/orders", nil, body, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// MoveTableBill calls POST /table-bills/{id}/move: move a bill to another
+// table.
+func (r *DiningRoomResource) MoveTableBill(ctx context.Context, id string, body *TableBillMove) (*TableBill, error) {
+	segment, err := pathID(id)
+	if err != nil {
+		return nil, err
+	}
+	var out TableBill
+	if err := r.client.do(ctx, "POST", "/table-bills/"+segment+"/move", nil, body, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// RecordTableBillPayment calls POST /table-bills/{id}/payments: record a
+// table's payment.
+func (r *DiningRoomResource) RecordTableBillPayment(ctx context.Context, id string, body *TableBillPayment) (*TableBill, error) {
+	segment, err := pathID(id)
+	if err != nil {
+		return nil, err
+	}
+	var out TableBill
+	if err := r.client.do(ctx, "POST", "/table-bills/"+segment+"/payments", nil, body, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// CloseTableBill calls POST /table-bills/{id}/close: close a table's bill.
+func (r *DiningRoomResource) CloseTableBill(ctx context.Context, id string, body *CloseTableBillBody) (*TableBill, error) {
+	segment, err := pathID(id)
+	if err != nil {
+		return nil, err
+	}
+	var out TableBill
+	if err := r.client.do(ctx, "POST", "/table-bills/"+segment+"/close", nil, body, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DiningRoomRetrieveTableAvailabilityParams is the query of
+// DiningRoom.RetrieveTableAvailability. A nil field is left out.
+type DiningRoomRetrieveTableAvailabilityParams struct {
+	LocationID *string
+	Date       string
+	Guests     int64
+	AreaID     *string
+}
+
+func (p *DiningRoomRetrieveTableAvailabilityParams) query() url.Values {
+	query := url.Values{}
+	if p == nil {
+		return query
+	}
+	setQuery(query, "location_id", p.LocationID)
+	setQuery(query, "date", p.Date)
+	setQuery(query, "guests", p.Guests)
+	setQuery(query, "area_id", p.AreaID)
+	return query
+}
+
+// RetrieveTableAvailability calls GET /table-availability: retrieve the free
+// times for a table.
+func (r *DiningRoomResource) RetrieveTableAvailability(ctx context.Context, params *DiningRoomRetrieveTableAvailabilityParams) (*TableAvailability, error) {
+	var out TableAvailability
+	if err := r.client.do(ctx, "GET", "/table-availability", params.query(), nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DiningRoomListTableReservationsParams is the query of
+// DiningRoom.ListTableReservations. A nil field is left out.
+type DiningRoomListTableReservationsParams struct {
+	Limit      *int64
+	Cursor     *string
+	LocationID *string
+	// One of: awaiting_deposit, confirmed, seated, no_show, canceled.
+	Status       *string
+	StartsAfter  *string
+	StartsBefore *string
+	CustomerID   *string
+}
+
+func (p *DiningRoomListTableReservationsParams) query() url.Values {
+	query := url.Values{}
+	if p == nil {
+		return query
+	}
+	setQuery(query, "limit", p.Limit)
+	setQuery(query, "cursor", p.Cursor)
+	setQuery(query, "location_id", p.LocationID)
+	setQuery(query, "status", p.Status)
+	setQuery(query, "starts_after", p.StartsAfter)
+	setQuery(query, "starts_before", p.StartsBefore)
+	setQuery(query, "customer_id", p.CustomerID)
+	return query
+}
+
+func (p *DiningRoomListTableReservationsParams) setCursor(cursor *string) { p.Cursor = cursor }
+
+// ListTableReservations calls GET /table-reservations: list table reservations.
+func (r *DiningRoomResource) ListTableReservations(ctx context.Context, params *DiningRoomListTableReservationsParams) (*TableReservationList, error) {
+	var out TableReservationList
+	if err := r.client.do(ctx, "GET", "/table-reservations", params.query(), nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// RetrieveTableReservation calls GET /table-reservations/{id}: retrieve a table
+// reservation.
+func (r *DiningRoomResource) RetrieveTableReservation(ctx context.Context, id string) (*TableReservation, error) {
+	segment, err := pathID(id)
+	if err != nil {
+		return nil, err
+	}
+	var out TableReservation
+	if err := r.client.do(ctx, "GET", "/table-reservations/"+segment, nil, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DiningRoomCreateTableReservationParams is the query of
+// DiningRoom.CreateTableReservation. A nil field is left out.
+type DiningRoomCreateTableReservationParams struct {
+	LocationID *string
+}
+
+func (p *DiningRoomCreateTableReservationParams) query() url.Values {
+	query := url.Values{}
+	if p == nil {
+		return query
+	}
+	setQuery(query, "location_id", p.LocationID)
+	return query
+}
+
+// CreateTableReservation calls POST /table-reservations: reserve a table.
+func (r *DiningRoomResource) CreateTableReservation(ctx context.Context, body *TableReservationCreate, params *DiningRoomCreateTableReservationParams) (*TableReservation, error) {
+	var out TableReservation
+	if err := r.client.do(ctx, "POST", "/table-reservations", params.query(), body, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// UpdateTableReservation calls POST /table-reservations/{id}: update a table
+// reservation.
+func (r *DiningRoomResource) UpdateTableReservation(ctx context.Context, id string, body *TableReservationUpdate) (*TableReservation, error) {
+	segment, err := pathID(id)
+	if err != nil {
+		return nil, err
+	}
+	var out TableReservation
+	if err := r.client.do(ctx, "POST", "/table-reservations/"+segment, nil, body, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// CancelTableReservation calls POST /table-reservations/{id}/cancel: cancel a
+// table reservation.
+func (r *DiningRoomResource) CancelTableReservation(ctx context.Context, id string, body *TableReservationCancel) (*TableReservation, error) {
+	segment, err := pathID(id)
+	if err != nil {
+		return nil, err
+	}
+	var out TableReservation
+	if err := r.client.do(ctx, "POST", "/table-reservations/"+segment+"/cancel", nil, body, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// SeatTableReservation calls POST /table-reservations/{id}/seat: seat a table
+// reservation.
+func (r *DiningRoomResource) SeatTableReservation(ctx context.Context, id string, body *TableReservationSeat) (*TableReservation, error) {
+	segment, err := pathID(id)
+	if err != nil {
+		return nil, err
+	}
+	var out TableReservation
+	if err := r.client.do(ctx, "POST", "/table-reservations/"+segment+"/seat", nil, body, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// MarkTableReservationNoShow calls POST /table-reservations/{id}/no-show: mark
+// a table reservation as a no-show.
+func (r *DiningRoomResource) MarkTableReservationNoShow(ctx context.Context, id string, body *MarkTableReservationNoShowBody) (*TableReservation, error) {
+	segment, err := pathID(id)
+	if err != nil {
+		return nil, err
+	}
+	var out TableReservation
+	if err := r.client.do(ctx, "POST", "/table-reservations/"+segment+"/no-show", nil, body, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // InvoicesResource is the invoices of the API: client.Invoices.
 type InvoicesResource struct{ client *Client }
 
@@ -3345,20 +3731,21 @@ type EventsListParams struct {
 	Cursor *string
 	// One of: order.created, order.updated, order.overdue,
 	// order_intake.updated, product.created, product.updated, product.deleted,
-	// product.stock_changed, booking.created, booking.updated,
-	// class_session.created, class_session.updated, enrollment.created,
-	// enrollment.updated, enrollment.waitlist_offered, membership.created,
-	// membership.updated, membership.payment_due, membership.payment_paid,
-	// membership.expired, membership.plan_change_requested,
-	// membership.renewal_requested, check_in.created, work_order.created,
-	// work_order.updated, asset.created, asset.updated, service.created,
-	// service.updated, professional.created, professional.updated,
-	// block.created, block.deleted, customer.created, customer.updated,
-	// record.completed, conversation.handoff_requested, conversation.resolved,
-	// message.received, survey.responded, payment.created, payment.paid,
-	// payment.failed, payment.expired, payment.canceled, payment.refunded,
-	// payment.review_required, payment.disputed, invoice.issued,
-	// credit_note.issued.
+	// product.stock_changed, table_bill.opened, table_bill.updated,
+	// table_bill.closed, table_reservation.created, table_reservation.updated,
+	// booking.created, booking.updated, class_session.created,
+	// class_session.updated, enrollment.created, enrollment.updated,
+	// enrollment.waitlist_offered, membership.created, membership.updated,
+	// membership.payment_due, membership.payment_paid, membership.expired,
+	// membership.plan_change_requested, membership.renewal_requested,
+	// check_in.created, work_order.created, work_order.updated, asset.created,
+	// asset.updated, service.created, service.updated, professional.created,
+	// professional.updated, block.created, block.deleted, customer.created,
+	// customer.updated, record.completed, conversation.handoff_requested,
+	// conversation.resolved, message.received, survey.responded,
+	// payment.created, payment.paid, payment.failed, payment.expired,
+	// payment.canceled, payment.refunded, payment.review_required,
+	// payment.disputed, invoice.issued, credit_note.issued.
 	Type *string
 }
 
@@ -3457,8 +3844,9 @@ type AccountApiKey struct {
 	// assistant.knowledge:write, orders:read, orders:write, bookings:read,
 	// bookings:write, services:write, classes:read, classes:write,
 	// memberships:read, memberships:write, work_orders:read, work_orders:write,
-	// access:read, access:write, payments:read, payments:write, refunds:write,
-	// invoices:read, events:read, webhooks:read, webhooks:write.
+	// dining:read, dining:write, access:read, access:write, payments:read,
+	// payments:write, refunds:write, invoices:read, events:read, webhooks:read,
+	// webhooks:write.
 	Scopes []string `json:"scopes"`
 	// The only location the key reaches, or null when it reaches all.
 	LocationID *string `json:"location_id"`
@@ -3475,8 +3863,8 @@ type Account struct {
 	// What the workspace has switched on in the locations the key reaches. An
 	// endpoint of a module that is off answers with its `*.not_enabled` error.
 	// One of: reservations, rentals, classes, memberships, access, commerce,
-	// counter, work_orders, records, payments, staff, resources, analytics,
-	// advanced_catalog, satisfaction_surveys, automatic_printing,
+	// counter, dining, work_orders, records, payments, staff, resources,
+	// analytics, advanced_catalog, satisfaction_surveys, automatic_printing,
 	// electronic_invoicing.
 	Modules []string      `json:"modules"`
 	APIKey  AccountApiKey `json:"api_key"`
@@ -4978,6 +5366,139 @@ type DeliveryOptions struct {
 	Slots []DeliveryOptionsSlotsItem `json:"slots"`
 }
 
+type DiningSettingsCover struct {
+	Name  string  `json:"name"`
+	Price Money   `json:"price"`
+	Note  *string `json:"note"`
+}
+
+type DiningSettingsTips struct {
+	// Whether a tip is suggested when a table is charged.
+	Suggested bool `json:"suggested"`
+	// The percentages suggested, none of them chosen.
+	Percents []int64 `json:"percents"`
+	// The least a tip must be, where the country's law sets one: a payment with
+	// less is refused. Null elsewhere.
+	MinimumPercent *int64 `json:"minimum_percent"`
+}
+
+type DiningSettingsKitchen struct {
+	Open bool `json:"open"`
+	// When it stops taking orders, or takes them again. Null when that is not
+	// known.
+	ChangesAt *string `json:"changes_at"`
+}
+
+type DiningSettingsWaitersItem struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+type DiningSettingsAreasItem struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Outdoors bool   `json:"outdoors"`
+	Covered  bool   `json:"covered"`
+	Heated   bool   `json:"heated"`
+	// Whether a customer may ask to sit there.
+	Bookable bool `json:"bookable"`
+}
+
+type DiningSettingsReservations struct {
+	// Whether customers can reserve a table.
+	Enabled bool `json:"enabled"`
+	// How long a table is kept for whoever reserved it.
+	DurationMinutes int64 `json:"duration_minutes"`
+	// The largest group that reserves on its own; the team arranges a bigger
+	// one.
+	MaxGuests int64 `json:"max_guests"`
+	// How long before it a time can still be reserved.
+	NoticeMinutes int64 `json:"notice_minutes"`
+	// How many days ahead a table can be reserved.
+	DaysAhead int64 `json:"days_ahead"`
+	// What the business asks per person to keep a table, taken off the bill.
+	// Null when it asks nothing.
+	DepositPerGuest *Money `json:"deposit_per_guest"`
+	// A customer who cancels this many hours before gets the deposit back.
+	// Null: it is not returned.
+	RefundHours *int64 `json:"refund_hours"`
+}
+
+// DiningSettings is how a location's dining room works.
+type DiningSettings struct {
+	Object     string `json:"object"`
+	LocationID string `json:"location_id"`
+	// The location's time zone, which its hours are read in.
+	Timezone string `json:"timezone"`
+	// What each person who pays it is charged with a table's first order. Null
+	// when none is charged. Wonkka adds it by itself: never send it as an item.
+	Cover *DiningSettingsCover `json:"cover"`
+	// Whether an order a diner sends from the table's QR is paid before it goes
+	// to the kitchen.
+	PayAhead bool               `json:"pay_ahead"`
+	Tips     DiningSettingsTips `json:"tips"`
+	// Whether the kitchen takes orders now. Null when it keeps no hours of its
+	// own.
+	Kitchen *DiningSettingsKitchen `json:"kitchen"`
+	// Who serves tables, for a bill and its tips.
+	Waiters []DiningSettingsWaitersItem `json:"waiters"`
+	// The parts of the room with tables.
+	Areas        []DiningSettingsAreasItem  `json:"areas"`
+	Reservations DiningSettingsReservations `json:"reservations"`
+}
+
+type DiningTableFloor struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+type DiningTableArea struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// DiningTable is a table of the dining room.
+type DiningTable struct {
+	ID         string `json:"id"`
+	Object     string `json:"object"`
+	LocationID string `json:"location_id"`
+	// Its name or number, as the team and its QR say it.
+	Name string `json:"name"`
+	// How many people it sits.
+	Seats int64            `json:"seats"`
+	Floor DiningTableFloor `json:"floor"`
+	// The part of the room it is in: a zone, the bar, or its floor when it is
+	// in none. Null when nothing says.
+	Area *DiningTableArea `json:"area"`
+	// What it needs now, the most urgent first: `new_order` has an order nobody
+	// accepted, `calling` asked for someone, `bill_requested` asked for the
+	// bill, `ready` has dishes to bring, `taken` is in use and needs nothing,
+	// and `free` has no open bill. One of: free, taken, new_order, calling,
+	// bill_requested, ready.
+	Status string `json:"status"`
+	// Its open bill. Null while it is free.
+	BillID *string `json:"bill_id"`
+	// The next reservation the team gave this table, when it is within three
+	// hours.
+	NextReservationID *string `json:"next_reservation_id"`
+	// The digital menu for this table, which its QR opens: an order sent from
+	// it goes on the table's bill. Null when the business has no site.
+	MenuURL *string `json:"menu_url"`
+}
+
+type DiningTableList struct {
+	Object string        `json:"object"`
+	Data   []DiningTable `json:"data"`
+	// Send it as `cursor` to read the next page. Null on the last page.
+	NextCursor *string `json:"next_cursor"`
+}
+
+// PageData returns the items of the page.
+func (p *DiningTableList) PageData() []DiningTable { return p.Data }
+
+// PageNextCursor returns the cursor of the next page; nil on the last.
+func (p *DiningTableList) PageNextCursor() *string { return p.NextCursor }
+
 type DiscountCodeDiscount struct {
 	// One of: percentage, fixed.
 	Type string `json:"type"`
@@ -5339,20 +5860,21 @@ type Event struct {
 	Object string `json:"object"`
 	// One of: order.created, order.updated, order.overdue,
 	// order_intake.updated, product.created, product.updated, product.deleted,
-	// product.stock_changed, booking.created, booking.updated,
-	// class_session.created, class_session.updated, enrollment.created,
-	// enrollment.updated, enrollment.waitlist_offered, membership.created,
-	// membership.updated, membership.payment_due, membership.payment_paid,
-	// membership.expired, membership.plan_change_requested,
-	// membership.renewal_requested, check_in.created, work_order.created,
-	// work_order.updated, asset.created, asset.updated, service.created,
-	// service.updated, professional.created, professional.updated,
-	// block.created, block.deleted, customer.created, customer.updated,
-	// record.completed, conversation.handoff_requested, conversation.resolved,
-	// message.received, survey.responded, payment.created, payment.paid,
-	// payment.failed, payment.expired, payment.canceled, payment.refunded,
-	// payment.review_required, payment.disputed, invoice.issued,
-	// credit_note.issued.
+	// product.stock_changed, table_bill.opened, table_bill.updated,
+	// table_bill.closed, table_reservation.created, table_reservation.updated,
+	// booking.created, booking.updated, class_session.created,
+	// class_session.updated, enrollment.created, enrollment.updated,
+	// enrollment.waitlist_offered, membership.created, membership.updated,
+	// membership.payment_due, membership.payment_paid, membership.expired,
+	// membership.plan_change_requested, membership.renewal_requested,
+	// check_in.created, work_order.created, work_order.updated, asset.created,
+	// asset.updated, service.created, service.updated, professional.created,
+	// professional.updated, block.created, block.deleted, customer.created,
+	// customer.updated, record.completed, conversation.handoff_requested,
+	// conversation.resolved, message.received, survey.responded,
+	// payment.created, payment.paid, payment.failed, payment.expired,
+	// payment.canceled, payment.refunded, payment.review_required,
+	// payment.disputed, invoice.issued, credit_note.issued.
 	Type string `json:"type"`
 	// A moment in UTC, in ISO 8601.
 	CreatedAt string `json:"created_at"`
@@ -5360,10 +5882,11 @@ type Event struct {
 	// order, a location's order settings, a product, a booking, a service, a
 	// professional, a block, a class session, an enrollment, a membership, a
 	// check-in, a customer, a customer record, a conversation, a message, a
-	// survey response, a payment, an invoice, a work order or an asset (a
-	// credit note is an invoice with `kind: credit_note`). Null when it no
-	// longer exists, except a removed block, which is sent as it was, and a
-	// deleted product, which is sent as its `id` with `deleted: true`.
+	// survey response, a payment, an invoice, a work order, an asset, a table
+	// bill or a table reservation (a credit note is an invoice with `kind:
+	// credit_note`). Null when it no longer exists, except a removed block,
+	// which is sent as it was, and a deleted product, which is sent as its `id`
+	// with `deleted: true`.
 	Data json.RawMessage `json:"data"`
 }
 
@@ -5583,7 +6106,8 @@ func (p *InvoiceList) PageData() []Invoice { return p.Data }
 func (p *InvoiceList) PageNextCursor() *string { return p.NextCursor }
 
 type LiveChargePays struct {
-	// One of: order, booking, enrollment, membership, work_order.
+	// One of: order, booking, enrollment, membership, work_order,
+	// table_reservation.
 	Type string `json:"type"`
 	ID   string `json:"id"`
 }
@@ -5690,9 +6214,9 @@ type Location struct {
 	// What the location has switched on that the owner's plan includes. An
 	// endpoint of a module that is off here answers with its `*.not_enabled`
 	// error. One of: reservations, rentals, classes, memberships, access,
-	// commerce, counter, work_orders, records, payments, staff, resources,
-	// analytics, advanced_catalog, satisfaction_surveys, automatic_printing,
-	// electronic_invoicing.
+	// commerce, counter, dining, work_orders, records, payments, staff,
+	// resources, analytics, advanced_catalog, satisfaction_surveys,
+	// automatic_printing, electronic_invoicing.
 	Modules []string `json:"modules"`
 	// A moment in UTC, in ISO 8601.
 	CreatedAt string `json:"created_at"`
@@ -6269,7 +6793,8 @@ type OrderFulfillmentDeliveryWindow struct {
 }
 
 type OrderFulfillment struct {
-	// One of: pickup, delivery, shipping.
+	// How it reaches the customer; `dine_in` is eaten at a table of the
+	// location. One of: pickup, delivery, shipping, dine_in.
 	Mode string `json:"mode"`
 	// Where the order is on its way to the customer. One of: pending, accepted,
 	// preparing, ready, delivering, delivered, canceled.
@@ -6351,6 +6876,21 @@ type OrderPromotionsItem struct {
 	Amount Money `json:"amount"`
 }
 
+type OrderDiningTable struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+type OrderDining struct {
+	// The table it is taken to. Null until they sit down, and on a bill at no
+	// table.
+	Table *OrderDiningTable `json:"table"`
+	// The table bill it is on. Null until they sit down.
+	BillID *string `json:"bill_id"`
+	// The table reservation it was ordered ahead for.
+	ReservationID *string `json:"reservation_id"`
+}
+
 // Order is products a customer ordered.
 type Order struct {
 	ID     string `json:"id"`
@@ -6394,6 +6934,8 @@ type Order struct {
 	// in-store counter, an import, this API or Wonkka itself. One of: whatsapp,
 	// dashboard, counter, import, api, system.
 	Source string `json:"source"`
+	// Where it is eaten, for a `dine_in` order. Null for any other.
+	Dining *OrderDining `json:"dining"`
 	// A moment in UTC, in ISO 8601.
 	CreatedAt string `json:"created_at"`
 	// A moment in UTC, in ISO 8601.
@@ -6587,7 +7129,7 @@ type OrderProgress struct {
 }
 
 type OrderQuoteFulfillment struct {
-	// One of: pickup, delivery, shipping.
+	// One of: pickup, delivery, shipping, dine_in.
 	Mode string `json:"mode"`
 	// When the order would be for; null is as soon as possible.
 	ScheduledFor *string `json:"scheduled_for"`
@@ -6613,8 +7155,9 @@ type OrderQuotePromotionsItem struct {
 
 type OrderQuoteBlockedByItem struct {
 	// `intake_paused`: the business is not taking orders now. `below_minimum`:
-	// what goes to an address adds up to less than the minimum. One of:
-	// intake_paused, below_minimum.
+	// what goes to an address adds up to less than the minimum. `off_menu`:
+	// something in it is only sold at other hours (`menu_hours` in the order
+	// settings). One of: intake_paused, below_minimum, off_menu.
 	Reason string `json:"reason"`
 	// The reason as `order.rejected` would say it, in the workspace's language.
 	Detail string `json:"detail"`
@@ -6676,6 +7219,20 @@ type OrderReschedule struct {
 	NotifyCustomer *bool `json:"notify_customer,omitempty"`
 }
 
+type OrderSettingsMenuHoursItemHours struct {
+	StartTime string `json:"start_time"`
+	EndTime   string `json:"end_time"`
+}
+
+type OrderSettingsMenuHoursItem struct {
+	Name string `json:"name"`
+	// The days it runs on in the location's week, 0 being Sunday.
+	Weekdays    []int64                         `json:"weekdays"`
+	Hours       OrderSettingsMenuHoursItemHours `json:"hours"`
+	ProductIDs  []string                        `json:"product_ids"`
+	CategoryIDs []string                        `json:"category_ids"`
+}
+
 // OrderSettingsIntake is whether orders are being taken right now.
 type OrderSettingsIntake struct {
 	// Whether the business stopped taking orders for now. Meanwhile the
@@ -6711,6 +7268,9 @@ type OrderSettings struct {
 	// or delivered, never for a shipment. One of: online, online_transfer,
 	// bank_transfer, cash.
 	PaymentMethods []string `json:"payment_methods"`
+	// Parts of the catalog only sold at some hours, on the location's clock. A
+	// product in several is sold during each; one in none, at any time.
+	MenuHours []OrderSettingsMenuHoursItem `json:"menu_hours"`
 	// Whether orders are being taken right now.
 	Intake OrderSettingsIntake `json:"intake"`
 }
@@ -6797,7 +7357,8 @@ type PaymentSettlement struct {
 }
 
 type PaymentPays struct {
-	// One of: order, booking, enrollment, membership, work_order.
+	// One of: order, booking, enrollment, membership, work_order,
+	// table_reservation.
 	Type string `json:"type"`
 	ID   string `json:"id"`
 }
@@ -6860,8 +7421,9 @@ type Payment struct {
 	// Your id for the payment, when your system recorded it. Use it to address
 	// the payment as `ext:<external_id>`.
 	ExternalID *string `json:"external_id"`
-	// What it pays for: an order, a booking, an enrollment, a membership or a
-	// work order, by its `id`. Null for a payment asked for on its own.
+	// What it pays for: an order, a booking, an enrollment, a membership, a
+	// work order or the deposit of a table reservation, by its `id`. Null for a
+	// payment asked for on its own.
 	Pays       *PaymentPays `json:"pays"`
 	CustomerID *string      `json:"customer_id"`
 	// The invoice issued for it, when there is one.
@@ -6958,6 +7520,11 @@ type ProductCategory struct {
 	Name string `json:"name"`
 }
 
+type ProductSoldOut struct {
+	// When it comes back by itself. Null: once someone says it is back.
+	Until *string `json:"until"`
+}
+
 // Product is something the business sells.
 type Product struct {
 	ID         string `json:"id"`
@@ -7000,10 +7567,21 @@ type Product struct {
 	Components []ProductComponentsItem `json:"components"`
 	// The catalog category it is listed under.
 	Category *ProductCategory `json:"category"`
+	// Set while the business marked it as run out, whatever its `stock` says:
+	// `available` is 0 meanwhile. Null when it is not. One that comes back by
+	// itself sends no event.
+	SoldOut *ProductSoldOut `json:"sold_out"`
 	// Whether customers can be offered the product.
 	Active bool `json:"active"`
 	// Whether the business recommends it first.
 	Featured bool `json:"featured"`
+	// For food: who it suits, such as `gluten_free`, and the allergens it
+	// contains, such as `contains_milk`. Empty means the business has not said,
+	// never that it contains none. One of: gluten_free, vegan, vegetarian,
+	// lactose_free, contains_gluten, contains_milk, contains_egg,
+	// contains_fish, contains_shellfish, contains_peanuts, contains_nuts,
+	// contains_soy, contains_sesame, contains_sulphites.
+	FoodLabels []string `json:"food_labels"`
 	// What the business asks about each unit ordered, such as its scent or
 	// whether the customer brings a container. Send the answers picked in the
 	// order's `items[].answers`. Empty when it asks nothing.
@@ -7012,6 +7590,35 @@ type Product struct {
 	CreatedAt string `json:"created_at"`
 	// A moment in UTC, in ISO 8601.
 	UpdatedAt string `json:"updated_at"`
+}
+
+type ProductAvailabilityList struct {
+	Object string    `json:"object"`
+	Data   []Product `json:"data"`
+	// Send it as `cursor` to read the next page. Null on the last page.
+	NextCursor *string `json:"next_cursor"`
+}
+
+// PageData returns the items of the page.
+func (p *ProductAvailabilityList) PageData() []Product { return p.Data }
+
+// PageNextCursor returns the cursor of the next page; nil on the last.
+func (p *ProductAvailabilityList) PageNextCursor() *string { return p.NextCursor }
+
+type ProductAvailabilityRequestProductsItem struct {
+	// The product's `id`, or `ext:` followed by your `external_id`.
+	ProductID string `json:"product_id"`
+	// `false` marks it sold out: nobody can order it, on WhatsApp, the digital
+	// menu, the counter or here. `true` puts it back.
+	Available bool `json:"available"`
+	// For one sold out: `today` puts it back by itself the next morning, at 6
+	// on the location's clock; `back` waits until it is made available again.
+	// Left out, `today`. One of: today, back.
+	Until *string `json:"until,omitempty"`
+}
+
+type ProductAvailabilityRequest struct {
+	Products []ProductAvailabilityRequestProductsItem `json:"products"`
 }
 
 type ProductDeleted struct {
@@ -7255,6 +7862,14 @@ type ProductWrite struct {
 	Description *string         `json:"description,omitempty"`
 	// Whether the business recommends it first.
 	Featured *bool `json:"featured,omitempty"`
+	// For food: who it suits and the allergens it contains. The list replaces
+	// the one it had; left out, it stays. A dish that is `gluten_free` cannot
+	// also be `contains_gluten`. Families take none: each variant has its own.
+	// One of: gluten_free, vegan, vegetarian, lactose_free, contains_gluten,
+	// contains_milk, contains_egg, contains_fish, contains_shellfish,
+	// contains_peanuts, contains_nuts, contains_soy, contains_sesame,
+	// contains_sulphites.
+	FoodLabels *[]string `json:"food_labels,omitempty"`
 	// `false` withdraws the product: customers are no longer offered it, and
 	// its history stays. `true` brings it back. Withdrawing a family withdraws
 	// its variants.
@@ -7345,6 +7960,11 @@ type PromotionDiscount struct {
 	Amount *Money `json:"amount"`
 }
 
+type PromotionHours struct {
+	StartTime string `json:"start_time"`
+	EndTime   string `json:"end_time"`
+}
+
 // Promotion is a discount the business gives without a code. Each line takes
 // the one promotion that saves the most; promotions never add up with each
 // other or with a discount code.
@@ -7378,6 +7998,9 @@ type Promotion struct {
 	PaymentMethods []string `json:"payment_methods"`
 	// The days it runs on in the location's week, 0 being Sunday.
 	Weekdays []int64 `json:"weekdays"`
+	// The hours it runs at on those days, on the location's clock; null is all
+	// day. Hours that end at or before they start go on past midnight.
+	Hours *PromotionHours `json:"hours"`
 	// When it applies, no other promotion runs on the same order.
 	Exclusive bool `json:"exclusive"`
 }
@@ -8059,6 +8682,363 @@ func (p *SurveyResponseList) PageData() []SurveyResponse { return p.Data }
 // PageNextCursor returns the cursor of the next page; nil on the last.
 func (p *SurveyResponseList) PageNextCursor() *string { return p.NextCursor }
 
+type TableAvailabilityTimesItem struct {
+	// A moment in UTC, in ISO 8601.
+	StartsAt string `json:"starts_at"`
+	// The same, on the location's clock.
+	Time string `json:"time"`
+	// Whether a table for them is free and a customer may still reserve that
+	// time.
+	Available bool `json:"available"`
+}
+
+// TableAvailability is when a group gets a table on a day.
+type TableAvailability struct {
+	Object     string `json:"object"`
+	LocationID string `json:"location_id"`
+	// The day, as `YYYY-MM-DD` in the location's time zone.
+	Date   string `json:"date"`
+	Guests int64  `json:"guests"`
+	// The time zone the location keeps its hours in.
+	Timezone string `json:"timezone"`
+	// The day's times. Empty when the location is closed.
+	Times []TableAvailabilityTimesItem `json:"times"`
+}
+
+type TableBillTable struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+type TableBillWaitersItem struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+type TableBillOrdersItem struct {
+	ID        string `json:"id"`
+	Reference string `json:"reference"`
+	Total     Money  `json:"total"`
+	Balance   Money  `json:"balance"`
+}
+
+type TableBillCall struct {
+	// A moment in UTC, in ISO 8601.
+	RequestedAt string `json:"requested_at"`
+	Reason      string `json:"reason"`
+}
+
+// TableBill is what the people at a table owe, from when they sit until they
+// leave.
+type TableBill struct {
+	ID         string `json:"id"`
+	Object     string `json:"object"`
+	LocationID string `json:"location_id"`
+	// `open` while people are at the table; `closed` once it was freed. One of:
+	// open, closed.
+	Status string `json:"status"`
+	// Where they sit. Null for a bill at no table, as one kept at the bar.
+	Table *TableBillTable `json:"table"`
+	// Who it is for, when it was opened at no table. It stays once they sit
+	// down.
+	Name *string `json:"name"`
+	// People at the table. Null until someone says.
+	Guests *int64 `json:"guests"`
+	// Of them, those who pay no cover charge, such as children.
+	ExemptGuests int64 `json:"exempt_guests"`
+	// Who serves it, the first one first.
+	Waiters []TableBillWaitersItem `json:"waiters"`
+	// The orders on it, oldest first, without the cancelled ones. Read one's
+	// items with `GET /orders/{id}`.
+	Orders []TableBillOrdersItem `json:"orders"`
+	// The discount code all its orders are priced with.
+	DiscountCode *string `json:"discount_code"`
+	// What its orders add up to, cover charge included.
+	Total Money `json:"total"`
+	// What was collected of it, less what was given back.
+	Paid Money `json:"paid"`
+	// What is still owed.
+	Balance Money `json:"balance"`
+	// What was left as a tip. It is never part of `total`.
+	Tips Money `json:"tips"`
+	// They asked for someone at the table, and for what. Null once attended.
+	Call *TableBillCall `json:"call"`
+	// When they asked for the bill.
+	BillRequestedAt *string `json:"bill_requested_at"`
+	// A moment in UTC, in ISO 8601.
+	OpenedAt string  `json:"opened_at"`
+	ClosedAt *string `json:"closed_at"`
+	// A moment in UTC, in ISO 8601.
+	CreatedAt string `json:"created_at"`
+	// When the bill itself last changed. Its orders and their payments keep
+	// their own.
+	UpdatedAt string `json:"updated_at"`
+}
+
+type TableBillCreate struct {
+	// The table, from `GET /tables`. Leave it out and send `name` for a bill at
+	// no table.
+	TableID *string `json:"table_id,omitempty"`
+	// Who a bill at no table is for, as one kept at the bar. It has at least
+	// one letter. `moveTableBill` takes it to a table once they sit down.
+	Name *string `json:"name,omitempty"`
+	// People at the table, whom the cover charge counts.
+	Guests *int64 `json:"guests,omitempty"`
+	// Of them, those who pay no cover charge.
+	ExemptGuests *int64 `json:"exempt_guests,omitempty"`
+	// Who serves it, from `waiters` of `GET /dining-settings`.
+	WaiterIDs *[]string `json:"waiter_ids,omitempty"`
+}
+
+type TableBillList struct {
+	Object string      `json:"object"`
+	Data   []TableBill `json:"data"`
+	// Send it as `cursor` to read the next page. Null on the last page.
+	NextCursor *string `json:"next_cursor"`
+}
+
+// PageData returns the items of the page.
+func (p *TableBillList) PageData() []TableBill { return p.Data }
+
+// PageNextCursor returns the cursor of the next page; nil on the last.
+func (p *TableBillList) PageNextCursor() *string { return p.NextCursor }
+
+type TableBillMove struct {
+	// Where they sit now. A table with an open bill of its own joins it.
+	TableID string `json:"table_id"`
+}
+
+type TableBillOrderItemsItemAnswersItem struct {
+	// The `id` of an answer of one of the product's `options`.
+	AnswerID string `json:"answer_id"`
+	// How many units of the line take it. Left out, all of them.
+	Quantity *int64 `json:"quantity,omitempty"`
+}
+
+type TableBillOrderItemsItem struct {
+	// The product's `id`, or `ext:` followed by your `external_id`.
+	ProductID string  `json:"product_id"`
+	Quantity  int64   `json:"quantity"`
+	Notes     *string `json:"notes,omitempty"`
+	// The answers to the product's `options`. An option left unanswered takes
+	// its default; a required one without a default must be answered.
+	Answers *[]TableBillOrderItemsItemAnswersItem `json:"answers,omitempty"`
+}
+
+type TableBillOrder struct {
+	// Your own id for the order. Sending the same one again places nothing new
+	// and answers with the order already placed, so a retry is safe.
+	ExternalID *string `json:"external_id,omitempty"`
+	// Who orders: the customer's `id`, or `ext:` followed by your
+	// `external_id`. Left out, nobody in particular.
+	CustomerID *string                   `json:"customer_id,omitempty"`
+	Items      []TableBillOrderItemsItem `json:"items"`
+	// For the kitchen, about the whole order.
+	Notes *string `json:"notes,omitempty"`
+}
+
+// TableBillPaymentAmount is what was collected, without the tip. Left out, it
+// is everything the bill still owes. It pays the oldest orders first.
+type TableBillPaymentAmount struct {
+	Amount   int64  `json:"amount"`
+	Currency string `json:"currency"`
+}
+
+type TableBillPaymentTipAmount struct {
+	Amount   int64  `json:"amount"`
+	Currency string `json:"currency"`
+}
+
+// TableBillPaymentTip is what they left on top, kept apart from the sale.
+type TableBillPaymentTip struct {
+	Amount TableBillPaymentTipAmount `json:"amount"`
+	// How the tip was left. Left out, like the payment. One of: cash,
+	// bank_transfer, card, other.
+	Method *string `json:"method,omitempty"`
+	// Whose it is, shared in equal parts. Left out, of who serves the table;
+	// with nobody serving, the whole team's.
+	WaiterIDs *[]string `json:"waiter_ids,omitempty"`
+}
+
+type TableBillPayment struct {
+	// How it was paid. One of: cash, bank_transfer, card, other.
+	Method string `json:"method"`
+	// What was collected, without the tip. Left out, it is everything the bill
+	// still owes. It pays the oldest orders first.
+	Amount *TableBillPaymentAmount `json:"amount,omitempty"`
+	// What they left on top, kept apart from the sale.
+	Tip *TableBillPaymentTip `json:"tip,omitempty"`
+	// `true` frees the table once nothing is owed. Left out, it stays open.
+	Close *bool `json:"close,omitempty"`
+	// Your id for the payment. Sending the same one again records nothing new,
+	// so a retry is safe.
+	ExternalID *string `json:"external_id,omitempty"`
+	Note       *string `json:"note,omitempty"`
+}
+
+type TableBillUpdate struct {
+	// People at the table now. Their cover charges are added to the bill or
+	// taken off it.
+	Guests *int64 `json:"guests,omitempty"`
+	// Of them, those who pay no cover charge.
+	ExemptGuests *int64 `json:"exempt_guests,omitempty"`
+	// Who serves it from now on, all of them.
+	WaiterIDs *[]string `json:"waiter_ids,omitempty"`
+	// `true` tells the team the table asked for the bill; `false` that somebody
+	// took it.
+	BillRequested *bool `json:"bill_requested,omitempty"`
+	// Somebody went to the table that was calling.
+	CallAnswered *bool `json:"call_answered,omitempty"`
+}
+
+type TableReservationCustomer struct {
+	ID         string  `json:"id"`
+	ExternalID *string `json:"external_id"`
+	Name       *string `json:"name"`
+	Phone      *string `json:"phone"`
+}
+
+type TableReservationTable struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+type TableReservationArea struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+type TableReservationDeposit struct {
+	Total Money `json:"total"`
+	// What the business collected and still keeps, online or by hand:
+	// everything collected less `refunded`.
+	Paid Money `json:"paid"`
+	// What was given back to the customer, of what they had paid.
+	Refunded Money `json:"refunded"`
+	// What is still owed: `total` less everything collected, which is `paid`
+	// plus `refunded`, and never below 0. A refund does not reopen the debt:
+	// paid in full and then refunded in full, it reads `paid` 0, `refunded` the
+	// total and `balance` 0.
+	Balance Money `json:"balance"`
+}
+
+// TableReservation is a table kept for a customer.
+type TableReservation struct {
+	ID     string `json:"id"`
+	Object string `json:"object"`
+	// Its number, as the business and the customer read it.
+	Reference string `json:"reference"`
+	// Your own id for it, when your system made it. Use it to address the
+	// reservation as `ext:<external_id>`.
+	ExternalID *string `json:"external_id"`
+	LocationID string  `json:"location_id"`
+	// `awaiting_deposit` waits for the customer to pay to keep the table, until
+	// `expires_at`; `confirmed` keeps it; `seated` arrived; `no_show` did not
+	// come; `canceled` will not happen. One of: awaiting_deposit, confirmed,
+	// seated, no_show, canceled.
+	Status   string                   `json:"status"`
+	Customer TableReservationCustomer `json:"customer"`
+	Guests   int64                    `json:"guests"`
+	// A moment in UTC, in ISO 8601.
+	StartsAt string `json:"starts_at"`
+	// Until when the table is kept for them.
+	EndsAt string `json:"ends_at"`
+	// The table the team gave them. Null: any that is free when they come.
+	Table *TableReservationTable `json:"table"`
+	// The part of the room they asked for. Null: any.
+	Area  *TableReservationArea `json:"area"`
+	Notes *string               `json:"notes"`
+	// What they pay to keep the table, taken off their bill. Null when nothing
+	// was asked.
+	Deposit *TableReservationDeposit `json:"deposit"`
+	// The table bill opened when they sat down.
+	BillID *string `json:"bill_id"`
+	// Where it came from: WhatsApp, the panel (`dashboard`) or this API,
+	// mostly. One of: whatsapp, dashboard, counter, import, api, system.
+	Source string `json:"source"`
+	// Until when the deposit can be paid.
+	ExpiresAt  *string `json:"expires_at"`
+	SeatedAt   *string `json:"seated_at"`
+	NoShowAt   *string `json:"no_show_at"`
+	CanceledAt *string `json:"canceled_at"`
+	// A moment in UTC, in ISO 8601.
+	CreatedAt string `json:"created_at"`
+	// A moment in UTC, in ISO 8601.
+	UpdatedAt string `json:"updated_at"`
+}
+
+type TableReservationCancel struct {
+	// Whether the customer is told on WhatsApp. Left out, they are.
+	NotifyCustomer *bool `json:"notify_customer,omitempty"`
+}
+
+type TableReservationCreate struct {
+	// Your own id for the reservation. Sending the same one again makes nothing
+	// new and answers with the one already made, so a retry is safe.
+	ExternalID *string `json:"external_id,omitempty"`
+	// Who it is for: the customer's `id`, or `ext:` followed by your
+	// `external_id`. Create the customer first with `PUT /customers/{id}`.
+	CustomerID string `json:"customer_id"`
+	// When they come, in ISO 8601: one of the times of `GET
+	// /table-availability`.
+	StartsAt string `json:"starts_at"`
+	Guests   int64  `json:"guests"`
+	// A table for them, from `GET /tables`. Left out, any that is free when
+	// they come.
+	TableID *string `json:"table_id,omitempty"`
+	// The part of the room they asked for, from `areas` of `GET
+	// /dining-settings`. Left out, any.
+	AreaID *string `json:"area_id,omitempty"`
+	// What they asked for.
+	Notes *string `json:"notes,omitempty"`
+	// Whether the customer is told on WhatsApp. Left out, they are.
+	NotifyCustomer *bool `json:"notify_customer,omitempty"`
+	// For a system the team operates: `true` reserves as the team can, over a
+	// full room, outside the hours and past what customers may reserve on their
+	// own. Left out, `false`.
+	OverrideRules *bool `json:"override_rules,omitempty"`
+}
+
+type TableReservationList struct {
+	Object string             `json:"object"`
+	Data   []TableReservation `json:"data"`
+	// Send it as `cursor` to read the next page. Null on the last page.
+	NextCursor *string `json:"next_cursor"`
+}
+
+// PageData returns the items of the page.
+func (p *TableReservationList) PageData() []TableReservation { return p.Data }
+
+// PageNextCursor returns the cursor of the next page; nil on the last.
+func (p *TableReservationList) PageNextCursor() *string { return p.NextCursor }
+
+type TableReservationSeat struct {
+	// The table they sit at.
+	TableID string `json:"table_id"`
+	// `true` sits them at a table that is taken, on its bill. Left out, a taken
+	// table is refused.
+	Join *bool `json:"join,omitempty"`
+}
+
+type TableReservationUpdate struct {
+	// When they come now, in ISO 8601.
+	StartsAt *string `json:"starts_at,omitempty"`
+	Guests   *int64  `json:"guests,omitempty"`
+	// Another table for them; `null` leaves it for when they come.
+	TableID Nullable[string] `json:"table_id,omitempty"`
+	// Another part of the room; `null` is any.
+	AreaID Nullable[string] `json:"area_id,omitempty"`
+	// What they asked for; `null` clears it.
+	Notes Nullable[string] `json:"notes,omitempty"`
+	// Whether a customer whose time changed is told on WhatsApp. Left out, they
+	// are.
+	NotifyCustomer *bool `json:"notify_customer,omitempty"`
+	// For a system the team operates: `true` reserves as the team can, over a
+	// full room, outside the hours and past what customers may reserve on their
+	// own. Left out, `false`.
+	OverrideRules *bool `json:"override_rules,omitempty"`
+}
+
 // WebhookDeliveryEvent is the event it carries. Read it whole from the events
 // feed by its `id`.
 type WebhookDeliveryEvent struct {
@@ -8121,10 +9101,12 @@ type WebhookEndpoint struct {
 	// is every event except `message.received` and `record.completed`. One of:
 	// order.created, order.updated, order.overdue, order_intake.updated,
 	// product.created, product.updated, product.deleted, product.stock_changed,
-	// booking.created, booking.updated, class_session.created,
-	// class_session.updated, enrollment.created, enrollment.updated,
-	// enrollment.waitlist_offered, membership.created, membership.updated,
-	// membership.payment_due, membership.payment_paid, membership.expired,
+	// table_bill.opened, table_bill.updated, table_bill.closed,
+	// table_reservation.created, table_reservation.updated, booking.created,
+	// booking.updated, class_session.created, class_session.updated,
+	// enrollment.created, enrollment.updated, enrollment.waitlist_offered,
+	// membership.created, membership.updated, membership.payment_due,
+	// membership.payment_paid, membership.expired,
 	// membership.plan_change_requested, membership.renewal_requested,
 	// check_in.created, work_order.created, work_order.updated, asset.created,
 	// asset.updated, service.created, service.updated, professional.created,
@@ -8161,10 +9143,12 @@ type WebhookEndpointCreate struct {
 	// `message.received` and `record.completed`, which have to be named. One
 	// of: order.created, order.updated, order.overdue, order_intake.updated,
 	// product.created, product.updated, product.deleted, product.stock_changed,
-	// booking.created, booking.updated, class_session.created,
-	// class_session.updated, enrollment.created, enrollment.updated,
-	// enrollment.waitlist_offered, membership.created, membership.updated,
-	// membership.payment_due, membership.payment_paid, membership.expired,
+	// table_bill.opened, table_bill.updated, table_bill.closed,
+	// table_reservation.created, table_reservation.updated, booking.created,
+	// booking.updated, class_session.created, class_session.updated,
+	// enrollment.created, enrollment.updated, enrollment.waitlist_offered,
+	// membership.created, membership.updated, membership.payment_due,
+	// membership.payment_paid, membership.expired,
 	// membership.plan_change_requested, membership.renewal_requested,
 	// check_in.created, work_order.created, work_order.updated, asset.created,
 	// asset.updated, service.created, service.updated, professional.created,
@@ -8187,10 +9171,12 @@ type WebhookEndpointCreated struct {
 	// is every event except `message.received` and `record.completed`. One of:
 	// order.created, order.updated, order.overdue, order_intake.updated,
 	// product.created, product.updated, product.deleted, product.stock_changed,
-	// booking.created, booking.updated, class_session.created,
-	// class_session.updated, enrollment.created, enrollment.updated,
-	// enrollment.waitlist_offered, membership.created, membership.updated,
-	// membership.payment_due, membership.payment_paid, membership.expired,
+	// table_bill.opened, table_bill.updated, table_bill.closed,
+	// table_reservation.created, table_reservation.updated, booking.created,
+	// booking.updated, class_session.created, class_session.updated,
+	// enrollment.created, enrollment.updated, enrollment.waitlist_offered,
+	// membership.created, membership.updated, membership.payment_due,
+	// membership.payment_paid, membership.expired,
 	// membership.plan_change_requested, membership.renewal_requested,
 	// check_in.created, work_order.created, work_order.updated, asset.created,
 	// asset.updated, service.created, service.updated, professional.created,
@@ -8247,10 +9233,12 @@ type WebhookEndpointUpdate struct {
 	// `message.received` and `record.completed`, which have to be named. One
 	// of: order.created, order.updated, order.overdue, order_intake.updated,
 	// product.created, product.updated, product.deleted, product.stock_changed,
-	// booking.created, booking.updated, class_session.created,
-	// class_session.updated, enrollment.created, enrollment.updated,
-	// enrollment.waitlist_offered, membership.created, membership.updated,
-	// membership.payment_due, membership.payment_paid, membership.expired,
+	// table_bill.opened, table_bill.updated, table_bill.closed,
+	// table_reservation.created, table_reservation.updated, booking.created,
+	// booking.updated, class_session.created, class_session.updated,
+	// enrollment.created, enrollment.updated, enrollment.waitlist_offered,
+	// membership.created, membership.updated, membership.payment_due,
+	// membership.payment_paid, membership.expired,
 	// membership.plan_change_requested, membership.renewal_requested,
 	// check_in.created, work_order.created, work_order.updated, asset.created,
 	// asset.updated, service.created, service.updated, professional.created,
@@ -8553,6 +9541,12 @@ type CancelPaymentRequestBody struct {
 }
 
 type CancelLiveChargeBody struct {
+}
+
+type CloseTableBillBody struct {
+}
+
+type MarkTableReservationNoShowBody struct {
 }
 
 type SendWorkOrderQuoteBody struct {
