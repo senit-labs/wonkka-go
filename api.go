@@ -4213,6 +4213,14 @@ type BookingCustomer struct {
 	Phone      *string `json:"phone"`
 }
 
+type BookingVisit struct {
+	Address string `json:"address"`
+	// How to find or enter it: the floor, the doorbell.
+	Details   *string  `json:"details"`
+	Latitude  *float64 `json:"latitude"`
+	Longitude *float64 `json:"longitude"`
+}
+
 // Booking is a time a customer reserved.
 type Booking struct {
 	ID     string `json:"id"`
@@ -4246,6 +4254,9 @@ type Booking struct {
 	Customer  *BookingCustomer `json:"customer"`
 	// Who comes, when it is not the customer who booked.
 	AttendeeName *string `json:"attendee_name"`
+	// Where the business goes, for a service it gives at the customer's
+	// address. Null when the customer comes to the business.
+	Visit *BookingVisit `json:"visit"`
 	// Whether the customer came, as the team marked it once the time started.
 	// Null while nobody said: it is not a no-show by default. One of: attended,
 	// no_show.
@@ -4293,6 +4304,18 @@ type BookingCancel struct {
 	NotifyCustomer *bool `json:"notify_customer,omitempty"`
 }
 
+// BookingCreateVisit is where the business goes. Required when the service's
+// `place` is `customer`, and not read for any other. The zones the business
+// serves bind only what customers book on their own, so check them before
+// booking.
+type BookingCreateVisit struct {
+	Address string `json:"address"`
+	// How to find or enter it: the floor, the doorbell.
+	Details   *string  `json:"details,omitempty"`
+	Latitude  *float64 `json:"latitude,omitempty"`
+	Longitude *float64 `json:"longitude,omitempty"`
+}
+
 type BookingCreate struct {
 	// Your own id for the booking. Sending the same one again creates nothing
 	// new and answers with the booking already made, so a retry is safe. An id
@@ -4308,6 +4331,10 @@ type BookingCreate struct {
 	// are that person's. The confirmation and the payment stay the customer's.
 	AttendeeName *string `json:"attendee_name,omitempty"`
 	ServiceID    string  `json:"service_id"`
+	// Where the business goes. Required when the service's `place` is
+	// `customer`, and not read for any other. The zones the business serves
+	// bind only what customers book on their own, so check them before booking.
+	Visit *BookingCreateVisit `json:"visit,omitempty"`
 	// When it starts, in ISO 8601. For a rental by dates, any time of the date
 	// it starts on, in the location's time zone: its hours are the rental's
 	// own.
@@ -8412,6 +8439,10 @@ type Service struct {
 	// Other names customers use for it; the WhatsApp assistant understands them
 	// and its search finds it by them. Up to 8, 40 characters each.
 	AlternateNames []string `json:"alternate_names"`
+	// Where it is given: `business`, the customer comes; `customer`, the
+	// business goes to the customer's address, which `createBooking` then asks
+	// for in `visit`. One of: business, customer.
+	Place string `json:"place"`
 	// Whether customers can book it now: false once it is switched off or left
 	// without a price. Lists return only bookable services; an event's data may
 	// carry one that is not.
@@ -9265,8 +9296,8 @@ type WebhookTest struct {
 type WorkOrderStage struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
-	// One of: received, diagnosis, quote, in_progress, waiting, ready,
-	// delivered, canceled.
+	// One of: requested, received, diagnosis, quote, in_progress, waiting,
+	// ready, delivered, canceled.
 	Kind string `json:"kind"`
 }
 
@@ -9325,7 +9356,7 @@ type WorkOrder struct {
 	Revision int64             `json:"revision"`
 	Customer WorkOrderCustomer `json:"customer"`
 	Asset    WorkOrderAsset    `json:"asset"`
-	// The drop-off booking, when there was one.
+	// The booking it came with: the drop-off, or the visit to the customer.
 	BookingID *string `json:"booking_id"`
 	// The asset's reading at this visit.
 	Reading *int64 `json:"reading"`
